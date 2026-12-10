@@ -26,7 +26,18 @@ const num = (v: unknown) => { const n = parseFloat(String(v ?? '').replace(',', 
 
 // ---- логика приложения (копия calc.js в нужном объёме) ----
 type Docs = Record<string, any>;
-function settingsOf(d: Docs) { return { arm: 'right', h: 190, w: 105, age: 25, sex: 'm', act: 1.55, goal: 'gain', rate: 0.35, ...(d.settings || {}) }; }
+function settingsOf(d: Docs) {
+  const s: any = { arm: 'right', h: 190, w: 105, age: 25, sex: 'm', act: 1.55, goal: 'gain', rate: 0.35, ...(d.settings || {}) };
+  if (s.birth) {
+    const [y, m, dd] = String(s.birth).split('-').map(Number);
+    const n = new Date();
+    s.age = n.getUTCFullYear() - y - (n.getUTCMonth() + 1 < m || (n.getUTCMonth() + 1 === m && n.getUTCDate() < dd) ? 1 : 0);
+  }
+  return s;
+}
+// Push шлём только на адреса настоящих push-сервисов (защита от подмены адреса в данных)
+const PUSH_HOSTS = [/\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/, /\.push\.apple\.com$/];
+const okEndpoint = (s: any) => { try { const u = new URL(s.endpoint); return u.protocol === 'https:' && PUSH_HOSTS.some((r) => r.test(u.hostname)); } catch { return false; } };
 function activeProgram(d: Docs) { const l = (d.programs && d.programs.list) || []; const s = settingsOf(d); return l.find((p: any) => p.id === s.active) || l[0] || null; }
 function blockFor(d: Docs, date: string, dow: number) {
   const p = activeProgram(d);
@@ -84,7 +95,7 @@ async function loadUser(uid: string) {
 }
 
 async function send(uid: string, d: Docs, msgs: { id: string; title: string; body: string; view: string }[]) {
-  const subs = (d.push && d.push.subs) || [];
+  const subs = ((d.push && d.push.subs) || []).filter(okEndpoint);
   const alive: any[] = [];
   let ok = 0;
   for (const s of subs) {

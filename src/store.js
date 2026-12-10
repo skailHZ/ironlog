@@ -123,7 +123,14 @@ export async function init() {
 export const signIn = (email, password) => sb.auth.signInWithPassword({ email, password });
 export const signUp = (email, password) => sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
 export const resetPw = (email) => sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-export const signOut = async () => { await flush(); await sb.auth.signOut(); };
+// При выходе убираем копию данных с этого устройства (в облаке всё остаётся)
+export const signOut = async () => {
+  await flush();
+  if ([...mem.values()].some((v) => v.dirty) && !confirm('Есть несинхронизированные изменения — они пропадут. Выйти?')) return;
+  const pre = `il:${uid}:`;
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith(pre)) localStorage.removeItem(k); } catch (e) {}
+  await sb.auth.signOut();
+};
 export function exportAll() {
   const out = {};
   for (const [k, v] of mem) if (v.d != null) out[k] = v.d;

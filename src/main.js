@@ -29,6 +29,8 @@ export function render(opts) {
   V[view]($('#app'), opts || {});
 }
 
+// Регистрация новых пользователей скрыта: приложение пока личное (на сервере её тоже нужно выключить)
+const ALLOW_SIGNUP = false;
 const SYNC = { ok: 'облако ✓', sync: 'синхронизация…', offline: 'офлайн', error: 'нет связи', nodb: 'нет таблицы в базе', perm: 'нет прав к таблице' };
 function syncLabel() {
   const s = $('#sync');
@@ -47,7 +49,7 @@ function vAuth(mode = 'in', msg = '') {
     <p class="small ${msg.startsWith('!') ? 'err' : 'muted'}" id="amsg">${esc(msg.replace(/^!/, ''))}</p>
     <button class="pri" type="submit" style="width:100%">${mode === 'up' ? 'Создать аккаунт' : mode === 'reset' ? 'Прислать ссылку' : 'Войти'}</button>
     <div class="row sb" style="margin-top:10px">
-      ${mode === 'in' ? '<button type="button" data-m="up">Регистрация</button><button type="button" data-m="reset">Забыл пароль</button>' : '<button type="button" data-m="in">У меня есть аккаунт</button>'}
+      ${mode === 'in' ? `${ALLOW_SIGNUP ? '<button type="button" data-m="up">Регистрация</button>' : ''}<button type="button" data-m="reset">Забыл пароль</button>` : '<button type="button" data-m="in">У меня есть аккаунт</button>'}
     </div></form></div>`;
   $$('[data-m]').forEach((b) => (b.onclick = () => vAuth(b.dataset.m)));
   $('#af').onsubmit = async (e) => {
@@ -64,7 +66,7 @@ function vAuth(mode = 'in', msg = '') {
     if (mode === 'reset') return vAuth('in', 'Если такая почта есть, письмо со ссылкой отправлено.');
   };
 }
-const ruErr = (m) => ({ 'Invalid login credentials': 'Неверная почта или пароль', 'Email not confirmed': 'Почта не подтверждена — открой ссылку из письма', 'User already registered': 'Такой аккаунт уже есть' }[m] || m);
+const ruErr = (m) => ({ 'Invalid login credentials': 'Неверная почта или пароль', 'Email not confirmed': 'Почта не подтверждена — открой ссылку из письма', 'User already registered': 'Такой аккаунт уже есть', 'Signups not allowed for this instance': 'Регистрация закрыта' }[m] || m);
 
 // Восстановление пароля по ссылке из письма
 store.sb.auth.onAuthStateChange((ev) => {
@@ -84,6 +86,9 @@ store.onChange((why) => {
 });
 
 $$('#nav button').forEach((b) => (b.onclick = () => go(b.dataset.v)));
+// Текст интерфейса не копируется и не выделяется (в полях ввода — можно)
+const editable = (t) => t && t.closest && t.closest('input,textarea,select,[contenteditable]');
+for (const ev of ['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart']) document.addEventListener(ev, (e) => { if (!editable(e.target)) e.preventDefault(); });
 $('#me').onclick = () => go('profile');
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('.close')) closeModal(); });
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (V[h] && h !== view) go(h); });

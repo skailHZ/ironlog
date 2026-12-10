@@ -24,7 +24,8 @@ export function exAll() {
 export const ex = (id) => exAll()[id] || { n: 'Удалённое упражнение', unit: 'kg', inc: 2.5, rest: 120, prim: [], sec: [], how: [], err: [] };
 
 // ---- программа и расписание ----
-export const settings = () => ({ arm: 'right', style: 'mixed', h: 190, w: 105, age: 25, sex: 'm', act: 1.55, goal: 'gain', rate: 0.35, ...get('settings', {}) });
+export const ageFrom = (birth) => { const b = pd(birth), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--; return a; };
+export const settings = () => { const s = { arm: 'right', style: 'mixed', h: 190, w: 105, age: 25, sex: 'm', act: 1.55, goal: 'gain', rate: 0.35, ...get('settings', {}) }; if (s.birth) s.age = ageFrom(s.birth); return s; };
 export const programs = () => get('programs', { list: [] }).list || [];
 export const activeProgram = () => { const s = settings(); const l = programs(); return l.find((p) => p.id === s.active) || l[0] || null; };
 

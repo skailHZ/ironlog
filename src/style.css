@@ -81,3 +81,10 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:6px 4px;b
 video{width:100%;border-radius:12px;background:#000}
 .empty{padding:20px;text-align:center;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+/* Поля и кнопки в одной строке: поле тянется, кнопка не вылезает за край */
+.row>input{flex:1 1 140px;width:auto}
+.row>button{flex:none}
+/* Текст интерфейса не выделяется и не копируется; поля ввода — как обычно */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea,select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img,svg{-webkit-user-drag:none}

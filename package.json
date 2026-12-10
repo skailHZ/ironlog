@@ -11,7 +11,8 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "@supabase/supabase-js": "^2.109.0"
+    "@supabase/supabase-js": "^2.109.0",
+    "barcode-detector": "^3.2.5"
   },
   "devDependencies": {
     "vite": "^5.4.21",

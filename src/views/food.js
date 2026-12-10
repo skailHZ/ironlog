@@ -118,27 +118,66 @@ async function byCode(code, done) {
   manualSheet(done, '', code);
 }
 
-let stream = null;
-function stopCam() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
+// ---- сканер штрихкода ----
+// Распознаём кадр с камеры (полное разрешение, через canvas) библиотекой ZXing (WebAssembly).
+// Встроенный BarcodeDetector Chrome на части телефонов ничего не находит — поэтому не полагаемся на него.
+let stream = null, scanning = false;
+function stopCam() { scanning = false; if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+const validEan = (c) => /^\d{8}$|^\d{12,13}$/.test(c);
 function scanSheet(done) {
-  const can = 'BarcodeDetector' in window && navigator.mediaDevices;
-  openModal(`<h2>Штрихкод</h2>${can ? '<video id="cam" playsinline muted></video><p class="small muted">Наведи камеру на штрихкод.</p>' : '<p class="small muted">Этот браузер не умеет распознавать штрихкоды камерой — введи цифры.</p>'}
-    <form id="cf" class="row" style="flex-wrap:nowrap"><input id="cc" inputmode="numeric" placeholder="4600000000000" aria-label="Цифры штрихкода"><button class="pri" type="submit">Найти</button></form>`, async () => {
+  const can = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  openModal(`<h2>Штрихкод</h2>${can ? `<div style="position:relative"><video id="cam" playsinline muted></video>
+      <div style="position:absolute;left:10%;right:10%;top:35%;bottom:35%;border:3px solid var(--red);border-radius:10px;pointer-events:none"></div></div>
+      <p class="small muted" id="cst">Запускаю камеру…</p>` : '<p class="small muted">Камера недоступна — введи цифры штрихкода.</p>'}
+    <form id="cf" class="row"><input id="cc" inputmode="numeric" placeholder="цифры под штрихкодом" aria-label="Цифры штрихкода"><button class="pri" type="submit">Найти</button></form>`, async () => {
     $('#cf').onsubmit = (e) => { e.preventDefault(); stopCam(); const c = $('#cc').value.replace(/\D/g, ''); if (c) byCode(c, done); };
     if (!can) return;
+    const st = (t) => { const x = $('#cst'); if (x) x.textContent = t; };
     try {
-      const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      const track = stream.getVideoTracks()[0];
+      try { const caps = track.getCapabilities ? track.getCapabilities() : {}; if (caps.focusMode && caps.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
       const v = $('#cam');
       v.srcObject = stream;
       await v.play();
+      st('Загружаю распознавание…');
+      const { BarcodeDetector } = await import('barcode-detector/ponyfill');
+      const det = new BarcodeDetector({ formats: FORMATS });
+      const cv = document.createElement('canvas');
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      st('Наведи рамку на штрихкод и держи телефон ровно, 10–20 см от упаковки.');
+      scanning = true;
+      let last = '', hits = 0;
       const loop = async () => {
-        if (!stream || !document.body.contains(v)) return stopCam();
-        try { const r = await det.detect(v); if (r.length) { stopCam(); return byCode(r[0].rawValue, done); } } catch (e) {}
-        setTimeout(loop, 250);
+        if (!scanning || !document.body.contains(v)) return stopCam();
+        if (v.readyState >= 2 && v.videoWidth) {
+          // центральная полоса кадра — там рамка
+          const W = v.videoWidth, H = v.videoHeight, ch = Math.round(H * 0.5);
+          cv.width = W; cv.height = ch;
+          ctx.drawImage(v, 0, Math.round((H - ch) / 2), W, ch, 0, 0, W, ch);
+          try {
+            const r = await det.detect(cv);
+            const code = r.length ? String(r[0].rawValue).replace(/\D/g, '') : '';
+            if (code && validEan(code)) {
+              // два одинаковых чтения подряд — защита от ошибочного распознавания
+              hits = code === last ? hits + 1 : 1; last = code;
+              if (hits >= 2) {
+                stopCam();
+                try { navigator.vibrate && navigator.vibrate(80); } catch (e) {}
+                st('Найден: ' + code + '. Ищу продукт…');
+                return byCode(code, done);
+              }
+            }
+          } catch (e) { /* кадр не распознан */ }
+        }
+        setTimeout(loop, 120);
       };
       loop();
-    } catch (e) { toast('Нет доступа к камере — введи цифры'); }
+    } catch (e) {
+      stopCam();
+      st(e && e.name === 'NotAllowedError' ? 'Нет разрешения на камеру — разреши в настройках сайта или введи цифры.' : 'Камера или распознавание не запустились — введи цифры.');
+    }
   });
 }
 
