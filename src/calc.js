@@ -1,0 +1,165 @@
+// Расчёты: даты, расписание, прогрессия, питание.
+import { get, keys } from './store.js';
+import { BUILTIN, WAVE } from './lib.js';
+
+// ---- даты (локальные, без UTC) ----
+export const ds = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const pd = (s) => { const [a, b, c] = s.split('-').map(Number); return new Date(a, b - 1, c); };
+export const addD = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
+export const today = () => ds(new Date());
+export const DOW = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+const MON = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+export const fmtD = (s) => { const d = pd(s); return `${DOW[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}`; };
+export const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+export const f1 = (x) => (Math.round(x * 10) / 10).toLocaleString('ru-RU');
+export const rnd = (x, st) => (st ? Math.round(x / st) * st : Math.round(x));
+
+// ---- упражнения (встроенные + свои) ----
+export function exAll() {
+  const own = (get('exlib', { list: [] }).list) || [];
+  const m = { ...BUILTIN };
+  for (const e of own) m[e.id] = { cat: 'other', side: false, unit: 'kg', inc: 2.5, rest: 120, prim: [], sec: [], how: [], err: [], lever: '', ...e, own: true };
+  return m;
+}
+export const ex = (id) => exAll()[id] || { n: 'Удалённое упражнение', unit: 'kg', inc: 2.5, rest: 120, prim: [], sec: [], how: [], err: [] };
+
+// ---- программа и расписание ----
+export const settings = () => ({ arm: 'right', style: 'mixed', h: 190, w: 105, age: 25, sex: 'm', act: 1.55, goal: 'gain', rate: 0.35, ...get('settings', {}) });
+export const programs = () => get('programs', { list: [] }).list || [];
+export const activeProgram = () => { const s = settings(); const l = programs(); return l.find((p) => p.id === s.active) || l[0] || null; };
+
+export function sessionIdx(p, date) {
+  if (!p || !p.days.includes(pd(date).getDay()) || date < p.start) return -1;
+  let n = 0;
+  for (let d = p.start; d < date; d = addD(d, 1)) if (p.days.includes(pd(d).getDay())) n++;
+  return n;
+}
+// Блоки тренировки на дату: [основной блок, ...финиш]
+export function blocksFor(date) {
+  const p = activeProgram();
+  if (!p) return null;
+  const log = get('w-' + date);
+  const main = p.blocks.filter((b) => !b.fin);
+  const fins = p.blocks.filter((b) => b.fin);
+  let b = null;
+  if (log && log.block) b = main.find((x) => x.id === log.block);
+  else if (p.sched === 'fixed') { const id = p.fixed[pd(date).getDay()]; b = id ? main.find((x) => x.id === id) : null; }
+  else { const i = sessionIdx(p, date); if (i >= 0 && main.length) b = main[i % main.length]; }
+  return b ? [b, ...fins] : null;
+}
+export function cycleWeek(date) {
+  const p = activeProgram();
+  if (!p) return 0;
+  const n = Math.floor((pd(date) - pd(p.start)) / 864e5 / 7);
+  return n < 0 ? 0 : n % (p.deload || 5);
+}
+export const isDeload = (date) => { const p = activeProgram(); return !!p && p.deload > 0 && cycleWeek(date) === p.deload - 1; };
+export const setsFor = (item, date) => (isDeload(date) && item.mode !== 'pct' ? Math.ceil(item.sets * 0.6) : item.sets);
+
+// ---- журнал ----
+export const sides = (exId) => { const s = settings(); const e = ex(exId); if (!e.side) return ['']; return s.arm === 'both' ? ['R', 'L'] : [s.arm === 'left' ? 'L' : 'R']; };
+export const keyOf = (exId, side) => (side ? `${exId}|${side}` : exId);
+export const SIDE_N = { R: 'правая', L: 'левая', '': '' };
+const workSets = (s) => (s || []).filter((x) => num(x.r) > 0);
+
+export function lastSets(k, before) {
+  const ks = keys('w-').filter((x) => x.slice(2) < before).sort().reverse();
+  for (const x of ks) { const s = (get(x).ex || {})[k]; if (s && workSets(s).length) return { date: x.slice(2), sets: s }; }
+  return null;
+}
+export const e1rm = (w, r) => (r <= 1 ? w : w * (1 + r / 30)); // Эпли
+
+// Оценка 1ПМ: последний ручной тест за 8 недель или лучший расчёт по подходам ≤10 повт. за 6 недель
+export function est1rm(k, before) {
+  const tests = (get('rm', {})[k] || []).filter((t) => t[0] <= before).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const lt = tests.at(-1);
+  if (lt && lt[0] >= addD(before, -56)) return { v: lt[1], src: 'тест ' + fmtD(lt[0]) };
+  let best = 0;
+  for (const x of keys('w-')) {
+    const d = x.slice(2);
+    if (d >= before || d < addD(before, -42)) continue;
+    for (const s of workSets((get(x).ex || {})[k])) if (num(s.r) <= 10) best = Math.max(best, e1rm(num(s.w), num(s.r)));
+  }
+  if (best) return { v: best, src: 'по подходам за 6 недель' };
+  if (lt) return { v: lt[1], src: 'тест ' + fmtD(lt[0]) };
+  return null;
+}
+
+// Цель на дату для пункта программы
+export function target(item, k, date) {
+  const e = ex(item.ex);
+  if (item.mode === 'pct') {
+    const rm = est1rm(k, date);
+    const [p, r] = WAVE[Math.min(cycleWeek(date), WAVE.length - 1)];
+    if (!rm) return { r, why: `нужен максимум: запиши тест или пару тренировок — потом ${Math.round(p * 100)}% от него`, p };
+    return { w: rnd(rm.v * p, e.inc || 2.5), r, p, why: `${Math.round(p * 100)}% от 1ПМ ≈ ${f1(rm.v)} кг (${rm.src})` };
+  }
+  const prev = lastSets(k, date);
+  if (!prev) return { r: item.lo, why: `подбери вес на ${item.hi} повт. с запасом ~2` };
+  return nextRir(item, prev.sets, date);
+}
+
+// Двойная прогрессия с учётом RIR
+export function nextRir(item, sets, date) {
+  const e = ex(item.ex);
+  const d = workSets(sets);
+  if (!d.length) return null;
+  const w = Math.max(...d.map((s) => num(s.w)));
+  const minR = Math.min(...d.map((s) => num(s.r)));
+  const plan = setsFor(item, date);
+  const rirs = d.map((s) => (s.rir === '' || s.rir == null ? null : num(s.rir)));
+  const top = d.length >= plan && d.every((s) => num(s.r) >= item.hi);
+  const low = d.filter((s) => num(s.r) < item.lo).length > d.length / 2;
+  const u = e.unit === 'sec' ? ' с' : '';
+  if (!e.inc || !w) {
+    if (top) return { w, r: item.hi + 2, why: 'все подходы на верх диапазона — добавь повторы или вес' };
+    return { w, r: Math.min(item.hi, minR + 1), why: 'добавь 1 повтор в слабом подходе' };
+  }
+  if (top) {
+    const big = rirs.every((x) => x != null && x >= 3);
+    const inc = big ? e.inc * 2 : e.inc;
+    return { w: rnd(w + inc, e.inc), r: item.lo, why: `все подходы ≥ ${item.hi}${u}${big ? ', запас ≥3' : ''} → +${f1(inc)} кг` };
+  }
+  if (low) return { w: Math.max(0, rnd(w * 0.95, e.inc)), r: item.lo, why: `больше половины подходов < ${item.lo}${u} → −5%` };
+  return { w, r: Math.min(item.hi, minR + 1), why: 'тот же вес, +1 повтор в слабом подходе' };
+}
+
+// Подсказка «на следующую» по текущим подходам
+export function nextAfter(item, k, sets, date) {
+  if (item.mode === 'pct') {
+    const p = activeProgram();
+    const nextWeek = addD(date, 7);
+    const t = target(item, k, nextWeek);
+    const d = workSets(sets);
+    const [, r] = WAVE[Math.min(cycleWeek(date), WAVE.length - 1)];
+    const miss = d.length && d.some((s) => num(s.r) < r);
+    return { ...t, why: t.why + (miss ? '. Сегодня недобрал повторы — если повторится, снизь максимум на 5% (тест)' : ''), pct: true, p };
+  }
+  return nextRir(item, sets, date);
+}
+
+// ---- питание ----
+export function targets() {
+  const p = settings();
+  const bmr = 10 * p.w + 6.25 * p.h - 5 * p.age + (p.sex === 'm' ? 5 : -161); // Mifflin–St Jeor
+  const tdee = bmr * p.act;
+  const adj = p.goal === 'keep' ? 0 : (p.goal === 'gain' ? 1 : -1) * (p.rate / 100) * p.w * 7700 / 7;
+  const kcal = Math.round((tdee + adj) / 10) * 10;
+  const pr = Math.round(p.w * (p.goal === 'cut' ? 2.2 : 1.8));
+  const fat = Math.round((kcal * 0.25) / 9);
+  const carb = Math.max(0, Math.round((kcal - pr * 4 - fat * 9) / 4));
+  return { bmr, tdee, kcal, pr, fat, carb, adj };
+}
+export const bwList = () => (get('bw', { list: [] }).list || []).slice().sort((a, b) => (a[0] < b[0] ? -1 : 1));
+export function trendTxt() {
+  const l = bwList();
+  if (l.length < 2) return 'Записывай вес 2–3 раза в неделю — через 2 недели будет видно, верна ли цель.';
+  const a = l[0], b = l.at(-1);
+  const days = (pd(b[0]) - pd(a[0])) / 864e5;
+  if (days < 10) return 'Данных о весе меньше 10 дней — рано делать выводы.';
+  const wk = ((b[1] - a[1]) / days) * 7;
+  const p = settings();
+  const want = p.goal === 'keep' ? 0 : (p.goal === 'gain' ? 1 : -1) * (p.rate / 100) * p.w;
+  const diff = wk - want;
+  return `Факт ${wk > 0 ? '+' : ''}${f1(wk)} кг/нед при цели ${want > 0 ? '+' : ''}${f1(want)}. ${Math.abs(diff) < 0.15 ? 'Всё по плану.' : diff < 0 ? 'Добавь ~150–200 ккал в день.' : 'Убери ~150–200 ккал в день.'}`;
+}
