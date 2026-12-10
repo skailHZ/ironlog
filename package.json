@@ -15,7 +15,8 @@
   },
   "devDependencies": {
     "vite": "^5.4.21",
-    "vite-plugin-pwa": "^0.21.2"
+    "vite-plugin-pwa": "^0.21.2",
+    "web-push": "^3.6.7"
   },
   "type": "module",
   "private": true
