@@ -26,22 +26,53 @@ export function vToday(el, opts) {
   let h = `<div class="hero">${head}<span class="tag">${esc(p.name)}${dl ? ' · разгрузочная неделя' : ''}</span><h1>${esc(main.name)}</h1>
     <p>${blocks.length > 1 ? 'В конце — ' + blocks.slice(1).map((b) => esc(b.name).toLowerCase()).join(', ') + '. ' : ''}После ✓ запускается таймер отдыха.</p></div><div class="band">`;
   if (dl) h += `<div class="banner"><b>Разгрузка (последняя неделя цикла):</b> подходов на ~40% меньше, вес прежний, 3+ повтора в запасе. Это нужно сухожилиям и суставам.</div>`;
+  // Какое упражнение раскрыто: выбор пользователя, иначе первое незаконченное
+  const all = blocks.flatMap((b) => b.items);
+  const firstTodo = all.find((it) => !progressOf(it, log).full);
+  let no = 0;
   blocks.forEach((b, bi) => {
     if (bi) h += `<h2 style="margin:22px 0 4px">${esc(b.name)}</h2>`;
-    for (const item of b.items) h += card(item, log);
+    for (const item of b.items) {
+      const st = openSt[cur + '|' + item.ex];
+      h += card(item, log, ++no, st != null ? st : item === firstTodo);
+    }
   });
+  h += `<div class="row" style="margin-top:8px"><button class="sm" data-all="1">Развернуть все</button><button class="sm" data-all="0">Свернуть все</button></div>`;
   if (log.block || Object.keys(log.ex || {}).length) h += `<div class="row" style="margin-top:8px"><button data-change>Сменить тренировку дня</button></div>`;
   h += `<p class="small muted">RIR — сколько повторов ещё мог бы сделать. Первый раз — подбери вес, с которым делаешь верх диапазона с запасом 2.</p></div>`;
   el.innerHTML = h;
   bind(el);
 }
 
-function card(item, log) {
+// Сколько подходов отмечено ✓ из положенных (по всем рукам)
+const openSt = {};
+function progressOf(item, log) {
+  const n = setsFor(item, cur);
+  let done = 0, total = 0;
+  for (const side of sides(item.ex)) {
+    const a = (log.ex || {})[keyOf(item.ex, side)] || [];
+    total += Math.max(n, a.length);
+    done += a.filter((x) => x && x.ok).length;
+  }
+  return { done, total, full: total > 0 && done >= total };
+}
+function headTxt(item, log) {
+  const e = ex(item.ex), pr = progressOf(item, log);
+  const range = item.mode === 'pct' ? '' : `${item.lo}–${item.hi}${e.unit === 'sec' ? ' с' : ''}`;
+  const t = target(item, keyOf(item.ex, sides(item.ex)[0]), cur);
+  const goal = t.w != null || t.r ? ` · цель ${t.w ? f1(t.w) + '×' : ''}${t.r || ''}` : '';
+  return { pr, sub: pr.full ? `Готово · ${pr.done} подх.` : `${setsFor(item, cur)} × ${range || t.r || ''}${goal} · сделано ${pr.done}/${pr.total}` };
+}
+function card(item, log, no, open) {
   const e = ex(item.ex);
   const n = setsFor(item, cur);
   const ru = e.unit === 'sec' ? 'сек' : 'повт';
   const range = item.mode === 'pct' ? '' : `${item.lo}–${item.hi}${e.unit === 'sec' ? ' с' : ''}`;
-  let h = `<div class="card" data-item="${esc(item.ex)}"><div class="row sb" style="align-items:flex-start"><h3 style="flex:1">${esc(e.n)}</h3><button class="sm" data-how="${esc(item.ex)}">Как делать</button></div>`;
+  const { pr, sub } = headTxt(item, log);
+  let h = `<div class="card ex${open ? ' open' : ''}${pr.full ? ' full' : ''}" data-item="${esc(item.ex)}">
+    <button class="exh" data-tog aria-expanded="${open}"><span class="num">${pr.full ? '✓' : no}</span><span><b>${esc(e.n)}</b><small data-sub>${esc(sub)}</small></span><span class="chev">▾</span></button>
+    <div class="prog"><i style="width:${pr.total ? Math.round((pr.done / pr.total) * 100) : 0}%"></i></div>
+    <div class="exb"><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="sm" data-how="${esc(item.ex)}">Как делать</button></div>`;
   for (const side of sides(item.ex)) {
     const k = keyOf(item.ex, side);
     const t = target(item, k, cur);
@@ -62,7 +93,7 @@ function card(item, log) {
     }
     h += `</div><div class="row" style="margin-top:6px"><button class="sm" data-add>+ подход</button></div><div class="next" data-next>${nextTxt(item, k, mine)}</div></div>`;
   }
-  return h + '</div>';
+  return h + '</div></div>';
 }
 
 function nextTxt(item, k, sets) {
@@ -92,6 +123,13 @@ function bind(el) {
   const ch = $('[data-change]', el);
   if (ch) ch.onclick = () => vChange(el, activeProgram());
   $$('[data-how]', el).forEach((b) => (b.onclick = () => exSheet(b.dataset.how)));
+  $$('[data-tog]', el).forEach((b) => (b.onclick = () => {
+    const c = b.closest('.ex');
+    const o = !c.classList.contains('open');
+    setOpen(c, o);
+    if (o) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  $$('[data-all]', el).forEach((b) => (b.onclick = () => $$('.ex', el).forEach((c) => setOpen(c, b.dataset.all === '1'))));
   let tSave;
   $$('.sets input', el).forEach((inp) => inp.addEventListener('input', () => {
     const box = inp.closest('[data-k]'), k = box.dataset.k, exId = inp.closest('[data-item]').dataset.item;
@@ -122,6 +160,7 @@ function bind(el) {
     b.classList.toggle('on', s.ok);
     box.querySelector('[data-next]').innerHTML = nextTxt(itemOf(exId), k, a);
     save(l);
+    refreshHead(b.closest('.ex'), itemOf(exId), l, s.ok);
     if (s.ok) startTimer(ex(exId).rest || 120);
   }));
   $$('[data-add]', el).forEach((b) => (b.onclick = () => {
@@ -130,6 +169,7 @@ function bind(el) {
     const l = pending || curLog(); pending = null;
     const a = (l.ex[k] = l.ex[k] || []);
     const item = itemOf(b.closest('[data-item]').dataset.item);
+    openSt[cur + '|' + item.ex] = true;
     while (a.length < setsFor(item, cur)) a.push({});
     a.push({});
     save(l);
@@ -137,6 +177,31 @@ function bind(el) {
   }));
 }
 let pending = null;
+function setOpen(c, o) {
+  c.classList.toggle('open', o);
+  c.querySelector('[data-tog]').setAttribute('aria-expanded', o);
+  openSt[cur + '|' + c.dataset.item] = o;
+}
+// Обновить шапку карточки после ✓; когда все подходы сделаны — свернуть и раскрыть следующее
+function refreshHead(c, item, log, justDone) {
+  if (!c || !item) return;
+  const { pr, sub } = headTxt(item, log);
+  c.querySelector('[data-sub]').textContent = sub;
+  c.querySelector('.prog i').style.width = (pr.total ? Math.round((pr.done / pr.total) * 100) : 0) + '%';
+  const wasFull = c.classList.contains('full');
+  c.classList.toggle('full', pr.full);
+  const numEl = c.querySelector('.num');
+  if (pr.full) numEl.textContent = '✓';
+  else if (wasFull) numEl.textContent = [...document.querySelectorAll('.ex')].indexOf(c) + 1;
+  if (pr.full && justDone && !wasFull) {
+    // даём увидеть отметку, потом переходим к следующему упражнению
+    setTimeout(() => {
+      setOpen(c, false);
+      const next = [...document.querySelectorAll('.ex')].find((x) => !x.classList.contains('full'));
+      if (next) { setOpen(next, true); next.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }, 700);
+  }
+}
 
 function vChange(el, p) {
   const main = p.blocks.filter((b) => !b.fin);

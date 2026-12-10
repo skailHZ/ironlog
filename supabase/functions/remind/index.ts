@@ -39,17 +39,33 @@ function settingsOf(d: Docs) {
 const PUSH_HOSTS = [/\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/, /\.push\.apple\.com$/];
 const okEndpoint = (s: any) => { try { const u = new URL(s.endpoint); return u.protocol === 'https:' && PUSH_HOSTS.some((r) => r.test(u.hostname)); } catch { return false; } };
 function activeProgram(d: Docs) { const l = (d.programs && d.programs.list) || []; const s = settingsOf(d); return l.find((p: any) => p.id === s.active) || l[0] || null; }
+// Порт plannedBlock из src/calc.js: запись тренировки > замена дня (p.over) > расписание
+function forcedOn(d: Docs, p: any, date: string, main: any[]) {
+  const log = d['w-' + date];
+  if (log && log.block && (!log.prog || log.prog === p.id)) { const b = main.find((x: any) => x.id === log.block); if (b) return b; }
+  const o = (p.over || {})[date];
+  if (o === 'rest') return 'rest';
+  if (o) { const b = main.find((x: any) => x.id === o); if (b) return b; }
+  return undefined;
+}
 function blockFor(d: Docs, date: string, dow: number) {
   const p = activeProgram(d);
   if (!p) return null;
   const main = p.blocks.filter((b: any) => !b.fin);
-  const log = d['w-' + date];
-  if (log && log.block) return main.find((b: any) => b.id === log.block) || null;
-  if (p.sched === 'fixed') { const id = p.fixed[dow]; return id ? main.find((b: any) => b.id === id) || null : null; }
-  if (!p.days.includes(dow) || date < p.start) return null;
-  let n = 0;
-  for (let x = p.start; x < date; x = addD(x, 1)) if (p.days.includes(pd(x).getUTCDay())) n++;
-  return main.length ? main[n % main.length] : null;
+  if (!main.length) return null;
+  const f = forcedOn(d, p, date, main);
+  if (f === 'rest') return null;
+  if (f) return f;
+  if (p.sched === 'fixed') { const id = (p.fixed || {})[dow]; return id ? main.find((b: any) => b.id === id) || null : null; }
+  if (date < p.start || !p.days.includes(dow)) return null;
+  let idx = p.off || 0;
+  for (let x = p.start; x < date; x = addD(x, 1)) {
+    const g = forcedOn(d, p, x, main);
+    if (g === 'rest') continue;
+    if (g) idx = main.indexOf(g) + 1;
+    else if (p.days.includes(pd(x).getUTCDay())) idx++;
+  }
+  return main[idx % main.length];
 }
 function targets(d: Docs) {
   const p = settingsOf(d);
@@ -89,7 +105,10 @@ async function loadUser(uid: string) {
   if (error) throw error;
   // programs/settings/bw/supps могут быть старше 45 дней — догружаем без фильтра
   const { data: base } = await db.from('docs').select('key,data').eq('user_id', uid).in('key', ['settings', 'programs', 'bw', 'supps', 'push', 'push-sent']);
+  // для очереди тренировок нужны выбранные блоки всех прошлых тренировок (только поля block/prog)
+  const { data: blk } = await db.from('docs').select('key,block:data->>block,prog:data->>prog').eq('user_id', uid).like('key', 'w-%');
   const d: Docs = {};
+  for (const r of blk || []) d[r.key] = { block: r.block, prog: r.prog };
   for (const r of [...(data || []), ...(base || [])]) d[r.key] = r.data;
   return d;
 }

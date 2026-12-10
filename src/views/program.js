@@ -1,6 +1,6 @@
-import { getCopy, put } from '../store.js';
+import { get, getCopy, put } from '../store.js';
 import { $, $$, esc, uid, openModal, closeModal, toast } from '../ui.js';
-import { today, addD, fmtD, DOW, settings, programs, activeProgram, blocksFor, isDeload, exAll, ex, num } from '../calc.js';
+import { today, addD, fmtD, DOW, settings, programs, activeProgram, blocksFor, plannedBlock, isDeload, exAll, ex, num } from '../calc.js';
 import { TEMPLATES, STYLES, ARMS, SCIENCE, CATS, MUSCLES } from '../lib.js';
 import { exSheet } from './exsheet.js';
 
@@ -17,7 +17,8 @@ export function vProgram(el) {
   if (!p) return vNew(el, true);
   const s = settings();
   const main = p.blocks.filter((b) => !b.fin);
-  const up = [...Array(28)].map((_, i) => addD(today(), i)).filter((d) => blocksFor(d)).slice(0, 8);
+  const days14 = [...Array(14)].map((_, i) => addD(today(), i));
+  const startIdx = (p.off || 0) % Math.max(main.length, 1);
   el.innerHTML = `<div class="hero"><span class="tag">Активная программа</span><h1>${esc(p.name)}</h1>
     <p>${ARMS[s.arm]} · стиль: ${STYLES[s.style]}. ${p.sched === 'rotate' ? 'Тренировки идут по кругу по выбранным дням.' : 'Каждому дню недели — своя тренировка.'}</p></div>
   <div class="band">
@@ -29,9 +30,16 @@ export function vProgram(el) {
       </div>
       ${p.sched === 'fixed' ? `<div class="grid2" style="margin-top:8px">${p.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => `<label>${DOW[d]}<select data-fix="${d}"><option value="">—</option>${main.map((b) => `<option value="${esc(b.id)}"${p.fixed[d] === b.id ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
       <p class="small muted">${hint(p)}</p>
-      <div class="row"><button id="restart">Начать цикл с сегодня</button><span class="small muted">Начало: ${fmtD(p.start)}</span></div>
     </div>
-    <div class="card"><h3>Ближайшие тренировки</h3><ul class="list">${up.map((d) => { const b = blocksFor(d); return `<li><div><b>${fmtD(d)}</b> — ${esc(b[0].name)}${isDeload(d) ? ' <span class="tag">разгрузка</span>' : ''}</div></li>`; }).join('') || '<li class="muted">Выбери дни выше.</li>'}</ul></div>
+    ${p.sched === 'rotate' ? `<div class="card"><h3>Старт программы</h3><p class="small muted">С какого дня и с какой тренировки начать. Дальше — по кругу. Разгрузочная неделя считается от даты старта.</p>
+      <div class="grid2" style="margin-top:8px"><label>Начать с<input type="date" id="stDate" value="${esc(p.start)}"></label>
+        <label>Первая тренировка<select id="stBlock">${main.map((b, i) => `<option value="${i}"${i === startIdx ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label></div>
+      <button class="pri" id="stApply" style="width:100%;margin-top:10px">Применить</button></div>` : ''}
+    <div class="card"><h3>Ближайшие 2 недели</h3><p class="small muted">Можно поменять тренировку любого дня или перенести её на день отдыха. При ротации по кругу следующая тренировка идёт за той, что стоит перед ней.</p>
+      <ul class="list">${days14.map((d) => { const b = blocksFor(d); const ov = (p.over || {})[d] !== undefined || !!(get('w-' + d) || {}).block;
+        return `<li><div><b>${d === today() ? 'Сегодня' : fmtD(d)}</b>${isDeload(d) && b ? ' <span class="tag">разгрузка</span>' : ''}${ov ? ' <span class="small muted">· изменено</span>' : ''}</div>
+        <select data-over="${d}" aria-label="Тренировка на ${fmtD(d)}" style="width:auto;max-width:55%"><option value="rest"${!b ? ' selected' : ''}>Отдых</option>${main.map((x) => `<option value="${esc(x.id)}"${b && b[0].id === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></li>`; }).join('')}</ul>
+      ${Object.keys(p.over || {}).some((d) => d >= today()) ? '<div class="row" style="margin-top:8px"><button class="sm" id="overReset">Вернуть всё по расписанию</button></div>' : ''}</div>
     ${p.blocks.map((b, bi) => blockCard(b, bi)).join('')}
     <div class="row"><button id="addBlock">+ тренировка (блок)</button></div>
     <div class="card"><h3>Все программы</h3><ul class="list">${programs().map((x) => `<li><div><b>${esc(x.name)}</b>${x.id === p.id ? ' <span class="tag">активна</span>' : ''}</div>
@@ -52,7 +60,7 @@ function hint(p) {
 
 function blockCard(b, bi) {
   return `<div class="card" data-b="${bi}"><div class="row" style="flex-wrap:nowrap"><input data-bname value="${esc(b.name)}" aria-label="Название тренировки"><button class="x" data-delb aria-label="Удалить блок">✕</button></div>
-    <label class="row small" style="margin-top:6px"><input type="checkbox" data-fin ${b.fin ? 'checked' : ''} style="width:22px;min-height:22px"> в конце каждой тренировки (финиш)</label>
+    <label class="check"><input type="checkbox" data-fin ${b.fin ? 'checked' : ''}><span>Финиш — добавлять в конец каждой тренировки<span class="small muted" style="display:block">Например, предплечья и пальцы. Такой блок не участвует в очереди.</span></span></label>
     ${b.items.map((it, ii) => `<div class="item" data-i="${ii}"><button class="sm" data-info style="text-align:left;border:0;padding:0;background:none"><b>${esc(ex(it.ex).n)}</b></button>
       <div class="row" style="gap:4px"><button class="x" data-mv="-1" aria-label="Выше">↑</button><button class="x" data-mv="1" aria-label="Ниже">↓</button><button class="x" data-deli aria-label="Убрать">✕</button></div>
       <div class="nums"><label>подходы<input inputmode="numeric" data-f="sets" value="${it.sets}"></label>
@@ -67,7 +75,31 @@ function bind(el, p) {
   $('#sched', el).onchange = (e) => { mutate((x) => { x.sched = e.target.value; }); vProgram(el); };
   $('#deload', el).onchange = (e) => { mutate((x) => { x.deload = +e.target.value; }); vProgram(el); };
   $$('[data-fix]', el).forEach((s) => (s.onchange = () => { mutate((x) => { x.fixed = { ...x.fixed, [s.dataset.fix]: s.value }; }); vProgram(el); }));
-  $('#restart', el).onclick = () => { mutate((x) => { x.start = today(); }); vProgram(el); };
+  const sa = $('#stApply', el);
+  if (sa) sa.onclick = () => {
+    const d = $('#stDate', el).value;
+    if (!d) return toast('Укажи дату');
+    // замены после новой даты старта больше не нужны — расписание строится заново
+    mutate((x) => { x.start = d; x.off = +$('#stBlock', el).value; x.over = Object.fromEntries(Object.entries(x.over || {}).filter(([k]) => k < d)); });
+    toast('Старт: ' + fmtD(d));
+    vProgram(el);
+  };
+  $$('[data-over]', el).forEach((sel) => (sel.onchange = () => {
+    const d = sel.dataset.over, v = sel.value;
+    // если на день уже есть запись тренировки с выбранным блоком — снимаем её выбор (подходы остаются)
+    const log = get('w-' + d);
+    if (log && log.block) { const l = getCopy('w-' + d, {}); delete l.block; put('w-' + d, l); }
+    mutate((x) => {
+      const over = { ...(x.over || {}) };
+      delete over[d];
+      const natural = plannedBlock({ ...x, over }, d);
+      if ((natural ? natural.id : 'rest') !== v) over[d] = v;
+      x.over = over;
+    });
+    vProgram(el);
+  }));
+  const orr = $('#overReset', el);
+  if (orr) orr.onclick = () => { mutate((x) => { x.over = Object.fromEntries(Object.entries(x.over || {}).filter(([k]) => k < today())); }); vProgram(el); };
   $('#addBlock', el).onclick = () => { mutate((x) => { const ids = x.blocks.map((b) => b.id); let c = 65; while (ids.includes(String.fromCharCode(c))) c++; x.blocks.push({ id: String.fromCharCode(c), name: 'Тренировка ' + String.fromCharCode(c), items: [] }); }); vProgram(el); };
   $$('[data-b]', el).forEach((card) => {
     const bi = +card.dataset.b;

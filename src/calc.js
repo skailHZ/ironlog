@@ -29,24 +29,42 @@ export const settings = () => { const s = { arm: 'right', style: 'mixed', h: 190
 export const programs = () => get('programs', { list: [] }).list || [];
 export const activeProgram = () => { const s = settings(); const l = programs(); return l.find((p) => p.id === s.active) || l[0] || null; };
 
-export function sessionIdx(p, date) {
-  if (!p || !p.days.includes(pd(date).getDay()) || date < p.start) return -1;
-  let n = 0;
-  for (let d = p.start; d < date; d = addD(d, 1)) if (p.days.includes(pd(d).getDay())) n++;
-  return n;
+// Что вручную назначено на день: блок, 'rest' или undefined (тогда — по расписанию).
+// Записанная тренировка (w-дата) главнее замены из программы (p.over).
+function forcedOn(p, date, main) {
+  const log = get('w-' + date);
+  if (log && log.block && (!log.prog || log.prog === p.id)) { const b = main.find((x) => x.id === log.block); if (b) return b; }
+  const o = (p.over || {})[date];
+  if (o === 'rest') return 'rest';
+  if (o) { const b = main.find((x) => x.id === o); if (b) return b; }
+  return undefined;
+}
+// Основной блок на дату. В режиме «по кругу» очередь считается от даты старта и блока старта (p.off);
+// если в какой-то день сделана другая тренировка, следующей идёт та, что после неё.
+export function plannedBlock(p, date) {
+  const main = p.blocks.filter((b) => !b.fin);
+  if (!main.length) return null;
+  const f = forcedOn(p, date, main);
+  if (f === 'rest') return null;
+  if (f) return f;
+  const dow = pd(date).getDay();
+  if (p.sched === 'fixed') { const id = (p.fixed || {})[dow]; return id ? main.find((x) => x.id === id) || null : null; }
+  if (date < p.start || !p.days.includes(dow)) return null;
+  let idx = p.off || 0;
+  for (let d = p.start; d < date; d = addD(d, 1)) {
+    const g = forcedOn(p, d, main);
+    if (g === 'rest') continue;
+    if (g) idx = main.indexOf(g) + 1;
+    else if (p.days.includes(pd(d).getDay())) idx++;
+  }
+  return main[idx % main.length];
 }
 // Блоки тренировки на дату: [основной блок, ...финиш]
 export function blocksFor(date) {
   const p = activeProgram();
   if (!p) return null;
-  const log = get('w-' + date);
-  const main = p.blocks.filter((b) => !b.fin);
-  const fins = p.blocks.filter((b) => b.fin);
-  let b = null;
-  if (log && log.block) b = main.find((x) => x.id === log.block);
-  else if (p.sched === 'fixed') { const id = p.fixed[pd(date).getDay()]; b = id ? main.find((x) => x.id === id) : null; }
-  else { const i = sessionIdx(p, date); if (i >= 0 && main.length) b = main[i % main.length]; }
-  return b ? [b, ...fins] : null;
+  const b = plannedBlock(p, date);
+  return b ? [b, ...p.blocks.filter((x) => x.fin)] : null;
 }
 export function cycleWeek(date) {
   const p = activeProgram();

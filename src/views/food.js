@@ -43,14 +43,25 @@ function addItem(it) {
   put('f-' + day, x);
 }
 
+// ---- мои продукты: [название, ккал, Б, Ж, У (на 100 г), штрихкод] ----
+const myFoods = () => (get('foods', { list: [] }).list || []).map((x) => ({ n: x[0], per: x.slice(1, 5).map(num), code: x[5] || '', ok: true, local: 1 }));
+function rememberFood(food, code) {
+  const c = getCopy('foods', { list: [] });
+  const cd = code || food.code || '';
+  c.list = [[food.n, ...food.per, cd], ...(c.list || []).filter((x) => x[0] !== food.n && !(cd && x[5] === cd))];
+  put('foods', c);
+}
+const per100txt = (p) => `${f1(p[0])} ккал · Б ${f1(p[1])} · Ж ${f1(p[2])} · У ${f1(p[3])}`;
+const checkBox = (id, text, hint, on) => `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span>${text}${hint ? `<span class="small muted" style="display:block">${hint}</span>` : ''}</span></label>`;
+
 // Недавние продукты (за 3 недели) + свои
 function recentCard() {
   const seen = new Map();
-  for (const k of keys('f-').sort().reverse().slice(0, 21)) for (const i of get(k).items || []) if (i.per && !seen.has(i.n)) seen.set(i.n, i);
-  for (const c of get('foods', { list: [] }).list || []) if (!seen.has(c[0])) seen.set(c[0], { n: c[0], per: c.slice(1, 5) });
-  const list = [...seen.values()].slice(0, 12);
+  for (const k of keys('f-').sort().reverse().slice(0, 21)) for (const i of get(k).items || []) if (i.per && !seen.has(i.n)) seen.set(i.n, { n: i.n, per: i.per });
+  for (const c of myFoods()) if (!seen.has(c.n)) seen.set(c.n, c);
+  const list = [...seen.values()].slice(0, 14);
   if (!list.length) return '';
-  return `<div class="card"><h3>Недавние и свои</h3><div class="chips">${list.map((i) => `<button class="sm" data-re="${esc(JSON.stringify({ n: i.n, per: i.per }))}">${esc(i.n)}</button>`).join('')}</div></div>`;
+  return `<div class="card"><h3>Недавние и мои продукты</h3><p class="small muted" style="margin:4px 0 0">Нажми — останется указать граммы.</p><div class="chips">${list.map((i) => `<button class="sm" data-re="${esc(JSON.stringify({ n: i.n, per: i.per }))}">${esc(i.n)}</button>`).join('')}</div></div>`;
 }
 
 const fromOff = (p) => {
@@ -59,36 +70,45 @@ const fromOff = (p) => {
   return { n: [p.product_name_ru || p.product_name, p.brands].filter(Boolean).join(' · ') || 'Без названия', per: [kcal, n.proteins_100g, n.fat_100g, n.carbohydrates_100g].map((v) => Math.round(num(v) * 10) / 10), code: p.code, ok: kcal != null };
 };
 
-function gramsSheet(food, done) {
-  openModal(`<h2 style="padding-right:44px">${esc(food.n)}</h2><p class="small muted">На 100 г: ${f1(food.per[0])} ккал · Б ${f1(food.per[1])} · Ж ${f1(food.per[2])} · У ${f1(food.per[3])}</p>
-    <form id="gf"><label>Сколько грамм<input id="gg" inputmode="decimal" required autofocus placeholder="150"></label><p id="gp" class="small"></p>
-    <div class="row"><button class="pri" type="submit">Добавить</button>${food.code ? '' : ''}<label class="row small"><input type="checkbox" id="gsave" style="width:22px;min-height:22px"> в мои продукты</label></div></form>`, () => {
-    const upd = () => { const g = num($('#gg').value); $('#gp').textContent = g ? `${Math.round(food.per[0] * g / 100)} ккал · Б ${f1(food.per[1] * g / 100)} · Ж ${f1(food.per[2] * g / 100)} · У ${f1(food.per[3] * g / 100)}` : ''; };
+// Сколько грамм съел. code — штрихкод, который надо запомнить за этим продуктом (после ручного выбора)
+function gramsSheet(food, done, code = '') {
+  const known = myFoods().some((x) => x.n === food.n);
+  openModal(`<h2 style="padding-right:44px">${esc(food.n)}</h2><p class="small muted">На 100 г: ${per100txt(food.per)}</p>
+    <form id="gf"><label>Сколько съел, грамм<input id="gg" inputmode="decimal" required placeholder="например, 180"></label>
+    <div class="chips">${[50, 100, 150, 200, 250, 300].map((g) => `<button type="button" class="sm" data-g="${g}">${g} г</button>`).join('')}</div>
+    <p id="gp" class="small" style="min-height:1.5em"></p>
+    ${code ? checkBox('gsave', `Запомнить под штрихкодом ${esc(code)}`, 'В следующий раз этот продукт найдётся сразу после сканирования.', true)
+      : known ? '' : checkBox('gsave', 'Добавить в «Мои продукты»', 'Будет в быстром списке на главном экране КБЖУ.', false)}
+    <button class="pri" type="submit" style="width:100%;margin-top:12px">Добавить в дневник</button></form>`, () => {
+    const upd = () => { const g = num($('#gg').value); $('#gp').textContent = g ? `Будет: ${Math.round(food.per[0] * g / 100)} ккал · Б ${f1(food.per[1] * g / 100)} · Ж ${f1(food.per[2] * g / 100)} · У ${f1(food.per[3] * g / 100)}` : ''; };
     $('#gg').oninput = upd;
+    $$('[data-g]').forEach((b) => (b.onclick = () => { $('#gg').value = b.dataset.g; upd(); }));
     $('#gf').onsubmit = (e) => {
       e.preventDefault();
       const g = num($('#gg').value);
-      if (!g) return;
+      if (!g) return toast('Укажи граммы');
       const m = g / 100;
       addItem({ n: food.n, g, per: food.per, k: food.per[0] * m, p: food.per[1] * m, f: food.per[2] * m, c: food.per[3] * m });
-      if ($('#gsave').checked) { const c = getCopy('foods', { list: [] }); c.list = [[food.n, ...food.per, food.code || ''], ...(c.list || []).filter((x) => x[0] !== food.n)]; put('foods', c); }
+      const sv = $('#gsave');
+      if (sv && sv.checked) rememberFood(food, code);
       closeModal();
       done();
     };
   });
 }
 
-function searchSheet(done) {
-  openModal(`<h2>Поиск продукта</h2><form id="sf" class="row" style="flex-wrap:nowrap;margin-top:10px"><input id="sq" placeholder="творог, гречка, бренд…" aria-label="Что ищем"><button class="pri" type="submit">Найти</button></form>
+// Поиск: свои продукты + Open Food Facts. code — если пришли со штрихкода, которого нет в базе
+function searchSheet(done, q0 = '', code = '') {
+  openModal(`<h2>${code ? 'Найти похожий продукт' : 'Поиск продукта'}</h2>
+    ${code ? `<p class="small muted">Выбери продукт с такой же этикеткой — запомню его под штрихкодом ${esc(code)}. Или <button type="button" class="sm" id="toManual">введи с этикетки</button></p>` : ''}
+    <form id="sf" class="row" style="margin-top:10px"><input id="sq" placeholder="творог, гречка, бренд…" aria-label="Что ищем" value="${esc(q0)}"><button class="pri" type="submit">Найти</button></form>
     <ul class="list" id="sl"></ul>`, () => {
-    const local = (q) => [...(get('foods', { list: [] }).list || []), ...FOODS0].filter((x) => x[0].toLowerCase().includes(q)).map((x) => ({ n: x[0], per: x.slice(1, 5), local: 1, ok: true }));
+    const local = (q) => [...myFoods(), ...FOODS0.map((x) => ({ n: x[0], per: x.slice(1, 5), ok: true, base: 1 }))].filter((x) => x.n.toLowerCase().includes(q));
     const show = (items, note = '') => {
-      $('#sl').innerHTML = (note ? `<li class="muted small">${esc(note)}</li>` : '') + items.map((it, i) => `<li><div><b>${esc(it.n)}</b><div class="small muted">${it.ok ? `${f1(it.per[0])} ккал · Б ${f1(it.per[1])} · Ж ${f1(it.per[2])} · У ${f1(it.per[3])} на 100 г` : 'нет данных о калорийности'}${it.local ? ' · из своих' : ''}</div></div>${it.ok ? `<button class="sm pri" data-i="${i}">Выбрать</button>` : ''}</li>`).join('');
-      $$('#sl [data-i]').forEach((b) => (b.onclick = () => gramsSheet(items[+b.dataset.i], done)));
+      $('#sl').innerHTML = (note ? `<li class="muted small">${esc(note)}</li>` : '') + items.map((it, i) => `<li><div><b>${esc(it.n)}</b><div class="small muted">${it.ok ? per100txt(it.per) + ' на 100 г' : 'нет данных о калорийности'}${it.local ? ' · мой' : it.base ? ' · средние значения' : ''}</div></div>${it.ok ? `<button class="sm pri" data-i="${i}">Выбрать</button>` : ''}</li>`).join('');
+      $$('#sl [data-i]').forEach((b) => (b.onclick = () => gramsSheet(items[+b.dataset.i], done, code)));
     };
-    $('#sq').focus();
-    $('#sf').onsubmit = async (e) => {
-      e.preventDefault();
+    const run = async () => {
       const q = $('#sq').value.trim().toLowerCase();
       if (!q) return;
       const loc = local(q);
@@ -97,25 +117,41 @@ function searchSheet(done) {
         const r = await fetch(`${OFF}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&fields=${FIELDS}`);
         const j = await r.json();
         const off = (j.products || []).map(fromOff);
-        show([...loc, ...off.filter((x) => x.ok), ...off.filter((x) => !x.ok)], off.length ? '' : 'В базе ничего не нашлось — добавь вручную.');
-      } catch (err) { show(loc, 'Нет связи с базой продуктов — показаны только свои.'); }
+        show([...loc, ...off.filter((x) => x.ok), ...off.filter((x) => !x.ok)], off.length || loc.length ? '' : 'Ничего не нашлось — введи с этикетки.');
+      } catch (err) { show(loc, 'Нет связи с базой продуктов — показаны только мои и базовые.'); }
     };
+    $('#sf').onsubmit = (e) => { e.preventDefault(); run(); };
+    const tm = $('#toManual');
+    if (tm) tm.onclick = () => manualSheet(done, { code });
+    if (q0) run(); else $('#sq').focus();
   });
 }
 
 async function byCode(code, done) {
+  const mine = myFoods().find((x) => x.code === code);
+  if (mine) return gramsSheet(mine, done);
   try {
     const r = await fetch(`${OFF}/api/v2/product/${encodeURIComponent(code)}.json?fields=${FIELDS}`);
     const j = await r.json();
     if (j.status === 1 && j.product) {
       const f = fromOff(j.product);
-      if (f.ok) return gramsSheet(f, done);
-      toast('В базе нет калорийности — введи с этикетки');
-      return manualSheet(done, f.n, code);
+      if (f.ok) return gramsSheet(f, done, code);
+      return manualSheet(done, { name: f.n, code, why: 'Продукт есть в базе, но без калорийности. Перепиши значения с этикетки — запомню их.' });
     }
-  } catch (e) { toast('Нет связи с базой продуктов'); }
-  toast('Штрихкод не найден — введи вручную');
-  manualSheet(done, '', code);
+  } catch (e) {
+    return notFound(code, done, 'Нет связи с базой продуктов.');
+  }
+  notFound(code, done, 'Этого продукта пока нет в открытой базе Open Food Facts.');
+}
+
+function notFound(code, done, why) {
+  openModal(`<h2>Штрихкод ${esc(code)}</h2><p>${esc(why)}</p>
+    <p class="small muted">Введи значения с этикетки один раз — продукт запомнится, и в следующий раз найдётся сразу после сканирования.</p>
+    <div style="display:grid;gap:8px;margin-top:12px"><button class="pri" id="nfM">Ввести с этикетки</button><button id="nfS">Найти похожий по названию</button><button id="nfR">Сканировать ещё раз</button></div>`, () => {
+    $('#nfM').onclick = () => manualSheet(done, { code });
+    $('#nfS').onclick = () => searchSheet(done, '', code);
+    $('#nfR').onclick = () => scanSheet(done);
+  });
 }
 
 // ---- сканер штрихкода ----
@@ -181,31 +217,58 @@ function scanSheet(done) {
   });
 }
 
-function manualSheet(done, name = '', code = '') {
-  openModal(`<h2>Добавить вручную</h2><form id="mf">
-    <label style="margin-top:10px">Название<input name="n" required value="${esc(name)}"></label>
-    <label class="row small" style="margin-top:8px"><input type="checkbox" name="per" ${code ? 'checked' : ''} style="width:22px;min-height:22px"> значения на 100 г (с этикетки) — тогда укажи граммы</label>
-    <div class="grid2" style="margin-top:8px"><label>Ккал<input name="k" inputmode="decimal" required></label><label>Граммы<input name="g" inputmode="decimal"></label>
-      <label>Белки, г<input name="p" inputmode="decimal"></label><label>Жиры, г<input name="f" inputmode="decimal"></label><label>Углеводы, г<input name="c" inputmode="decimal"></label></div>
-    <label class="row small" style="margin-top:8px"><input type="checkbox" name="save" style="width:22px;min-height:22px"> сохранить в мои продукты</label>
-    <div class="row" style="margin-top:10px"><button class="pri" type="submit">Добавить</button></div></form>`, () => {
-    $('#mf').onsubmit = (e) => {
+// Ручной ввод с этикетки или своей порции
+function manualSheet(done, { name = '', code = '', why = '' } = {}) {
+  openModal(`<h2>Ввести вручную</h2>${why ? `<p class="small muted">${esc(why)}</p>` : code ? `<p class="small muted">Штрихкод ${esc(code)}</p>` : ''}
+    <form id="mf"><label style="margin-top:8px">Название<input name="n" required value="${esc(name)}" placeholder="Творог обезжиренный, Северная долина"></label>
+    <p class="small muted" style="margin:12px 0 4px">Значения на этикетке указаны</p>
+    <div class="seg" role="radiogroup"><button type="button" class="on" data-mode="100" role="radio" aria-checked="true">на 100 г</button><button type="button" data-mode="portion" role="radio" aria-checked="false">на всю порцию</button></div>
+    <div class="grid2" style="margin-top:10px"><label>Калории, ккал<input name="k" inputmode="decimal" required></label><label>Белки, г<input name="p" inputmode="decimal"></label>
+      <label>Жиры, г<input name="f" inputmode="decimal"></label><label>Углеводы, г<input name="c" inputmode="decimal"></label></div>
+    <label style="margin-top:10px"><span id="glab">Сколько съел, грамм</span><input name="g" inputmode="decimal" placeholder="например, 180"></label>
+    <p id="mp" class="small" style="min-height:1.5em"></p>
+    ${checkBox('msave', code ? `Запомнить продукт под штрихкодом ${esc(code)}` : 'Запомнить в «Мои продукты»', 'Чтобы в следующий раз не вводить заново.', true)}
+    <p class="small muted" id="mhint" hidden>Чтобы запомнить продукт, укажи вес порции — по нему посчитаю значения на 100 г.</p>
+    <button class="pri" type="submit" style="width:100%;margin-top:12px">Добавить в дневник</button></form>`, () => {
+    let mode = '100';
+    const F = $('#mf');
+    const vals = () => ['k', 'p', 'f', 'c'].map((x) => num(F[x].value));
+    const upd = () => {
+      const v = vals(), g = num(F.g.value);
+      $('#glab').textContent = mode === '100' ? 'Сколько съел, грамм' : 'Вес порции, грамм (необязательно)';
+      F.g.required = mode === '100';
+      const t = mode === '100' ? (g ? v.map((x) => (x * g) / 100) : null) : v;
+      $('#mp').textContent = t && t[0] ? `В дневник: ${Math.round(t[0])} ккал · Б ${f1(t[1])} · Ж ${f1(t[2])} · У ${f1(t[3])}` : '';
+      $('#mhint').hidden = !(mode === 'portion' && !g && $('#msave').checked);
+    };
+    $$('[data-mode]').forEach((b) => (b.onclick = () => {
+      mode = b.dataset.mode;
+      $$('[data-mode]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+      upd();
+    }));
+    F.addEventListener('input', upd);
+    $('#msave').onchange = upd;
+    F.onsubmit = (e) => {
       e.preventDefault();
-      const f = new FormData(e.target);
-      const n = String(f.get('n')).trim();
-      const v = ['k', 'p', 'f', 'c'].map((x) => num(f.get(x)));
-      const g = num(f.get('g'));
-      if (f.get('per')) {
-        if (!g) { toast('Укажи граммы'); return; }
+      const n = F.n.value.trim();
+      const v = vals(), g = num(F.g.value);
+      if (!n || !v[0]) return toast('Укажи название и калории');
+      let per = null;
+      if (mode === '100') {
+        if (!g) return toast('Укажи, сколько грамм съел');
+        per = v;
         const m = g / 100;
-        addItem({ n, g, per: v, k: v[0] * m, p: v[1] * m, f: v[2] * m, c: v[3] * m });
-        if (f.get('save')) { const c = getCopy('foods', { list: [] }); c.list = [[n, ...v, code], ...(c.list || []).filter((x) => x[0] !== n)]; put('foods', c); }
+        addItem({ n, g, per, k: v[0] * m, p: v[1] * m, f: v[2] * m, c: v[3] * m });
       } else {
-        addItem({ n, g: g || null, k: v[0], p: v[1], f: v[2], c: v[3] });
-        if (f.get('save') && g) { const m = 100 / g; const per = v.map((x) => Math.round(x * m * 10) / 10); const c = getCopy('foods', { list: [] }); c.list = [[n, ...per, code], ...(c.list || []).filter((x) => x[0] !== n)]; put('foods', c); }
+        if (g) per = v.map((x) => Math.round(((x * 100) / g) * 10) / 10);
+        addItem({ n, g: g || null, per: per || undefined, k: v[0], p: v[1], f: v[2], c: v[3] });
       }
+      const saved = $('#msave').checked && !!per;
+      if (saved) rememberFood({ n, per }, code);
       closeModal();
+      toast(saved ? 'Добавлено и запомнено' : 'Добавлено');
       done();
     };
+    upd();
   });
 }

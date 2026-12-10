@@ -82,9 +82,28 @@ video{width:100%;border-radius:12px;background:#000}
 .empty{padding:20px;text-align:center;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 /* Поля и кнопки в одной строке: поле тянется, кнопка не вылезает за край */
-.row>input{flex:1 1 140px;width:auto}
+.row>input:not([type=checkbox]):not([type=radio]){flex:1 1 140px;width:auto}
 .row>button{flex:none}
 /* Текст интерфейса не выделяется и не копируется; поля ввода — как обычно */
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 input,textarea,select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 img,svg{-webkit-user-drag:none}
+/* Галочка с подписью */
+label.check{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px;margin-top:10px;cursor:pointer}
+label.check input{width:22px;height:22px;min-height:22px;flex:none;margin:1px 0 0;accent-color:var(--red)}
+/* Переключатель из двух вариантов */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:var(--card)}
+.seg button.on{background:var(--red);color:#fff}
+/* Сворачиваемые упражнения */
+.ex{padding:0;overflow:hidden}
+.ex>.exh{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:64px;padding:10px 14px;border:0;border-radius:0;background:none;text-align:left;font-weight:400}
+.ex>.exh .num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--bg);font:700 15px var(--cond)}
+.ex.full>.exh .num{background:var(--ok);color:#fff}
+.ex>.exh b{display:block;font:700 19px/1.1 var(--cond)}
+.ex>.exh small{display:block;color:var(--mute);font-size:14px;margin-top:2px}
+.ex>.exh .chev{transition:transform .2s;font-size:18px;color:var(--mute)}
+.ex.open>.exh .chev{transform:rotate(180deg)}
+.ex>.exb{display:none;padding:0 14px 14px}
+.ex.open>.exb{display:block}
+.prog{height:4px;background:var(--line)}.prog i{display:block;height:100%;background:var(--ok)}
