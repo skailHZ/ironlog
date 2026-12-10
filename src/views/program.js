@@ -106,7 +106,7 @@ function vNew(el, first) {
   <div class="band"><div class="card"><div class="grid2">
     <label>Рука<select id="arm">${Object.entries(ARMS).map(([k, v]) => `<option value="${k}"${s.arm === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     <label>Стиль борьбы<select id="style">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}"${s.style === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div>
-    <p class="small muted">Стиль добавляет подходы в нужные блоки: крюк — бицепс и супинация, верх — пронатор, луч и бэкпрешер, бочина — бочина и брусья. «Обе руки» — подходы пишутся отдельно для правой и левой.</p></div>
+    <p class="small muted">Стиль добавляет подходы в нужные блоки: крюк — бицепс и супинация, верх — пронатор, луч и отведение, бочина — бочина и брусья. «Обе руки» — подходы пишутся отдельно для правой и левой.</p></div>
     ${TEMPLATES.map((t) => `<div class="card"><h3>${t.n}</h3><p class="small muted" style="margin:6px 0 10px">${t.d}</p><button class="pri" data-t="${t.id}">Выбрать</button></div>`).join('')}
     ${first ? '' : '<button id="cancel">Отмена</button>'}</div>`;
   $$('[data-t]', el).forEach((b) => (b.onclick = () => {

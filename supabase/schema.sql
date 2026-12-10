@@ -29,3 +29,6 @@ begin new.updated_at := now(); return new; end $$;
 drop trigger if exists docs_touch on public.docs;
 create trigger docs_touch before insert or update on public.docs
   for each row execute function public.docs_touch();
+
+-- Права для вошедших пользователей (строки всё равно ограничены политиками RLS выше).
+grant select, insert, update, delete on table public.docs to authenticated;

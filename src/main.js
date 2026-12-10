@@ -29,11 +29,11 @@ export function render(opts) {
   V[view]($('#app'), opts || {});
 }
 
-const SYNC = { ok: 'облако ✓', sync: 'синхронизация…', offline: 'офлайн', error: 'нет связи', nodb: 'нет таблицы в базе' };
+const SYNC = { ok: 'облако ✓', sync: 'синхронизация…', offline: 'офлайн', error: 'нет связи', nodb: 'нет таблицы в базе', perm: 'нет прав к таблице' };
 function syncLabel() {
   const s = $('#sync');
   s.textContent = store.status.user ? SYNC[store.status.state] || '' : '';
-  s.className = ['error', 'nodb'].includes(store.status.state) ? 'err' : '';
+  s.className = ['error', 'nodb', 'perm'].includes(store.status.state) ? 'err' : '';
 }
 
 function vAuth(mode = 'in', msg = '') {

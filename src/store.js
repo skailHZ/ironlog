@@ -66,7 +66,7 @@ export async function flush() {
     setState('ok');
   } catch (e) {
     console.warn('push', e);
-    setState(e && e.code === 'PGRST205' ? 'nodb' : 'error');
+    setState(errState(e));
   } finally {
     pushing = false;
     if ([...mem.values()].some((v) => v.dirty)) schedulePush();
@@ -79,7 +79,7 @@ export async function pull() {
   let q = sb.from('docs').select('key,data,updated_at').order('updated_at');
   if (m.since) q = q.gt('updated_at', m.since);
   const { data, error } = await q.limit(5000);
-  if (error) { setState(error.code === 'PGRST205' ? 'nodb' : 'error'); return; }
+  if (error) { setState(errState(error)); return; }
   let changed = false, since = m.since;
   for (const r of data) {
     const cur = mem.get(r.key);
@@ -96,6 +96,7 @@ export async function pull() {
   flush();
 }
 
+const errState = (e) => (e && e.code === 'PGRST205' ? 'nodb' : e && e.code === '42501' ? 'perm' : 'error');
 function setState(s) { status.state = s; emit('status'); }
 
 async function onSession(session) {
