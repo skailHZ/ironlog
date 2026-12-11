@@ -60,11 +60,15 @@ export function plannedBlock(p, date) {
   return main[idx % main.length];
 }
 // Блоки тренировки на дату: [основной блок, ...финиш]
+// Чередование через неделю: в нечётные недели от старта программы вместо ex делается alt
+export const altWeek = (p, date) => !!p && Math.floor((pd(date) - pd(p.start)) / 864e5 / 7) % 2 === 1;
+const withAlt = (b, odd) => ({ ...b, items: b.items.map((i) => (i.alt && odd ? { ...i, ex: i.alt, alt: i.ex, swapped: true } : i)) });
 export function blocksFor(date) {
   const p = activeProgram();
   if (!p) return null;
   const b = plannedBlock(p, date);
-  return b ? [b, ...p.blocks.filter((x) => x.fin)] : null;
+  const odd = altWeek(p, date);
+  return b ? [b, ...p.blocks.filter((x) => x.fin)].map((x) => withAlt(x, odd)) : null;
 }
 export function cycleWeek(date) {
   const p = activeProgram();

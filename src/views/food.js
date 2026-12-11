@@ -3,6 +3,7 @@ import { $, $$, esc, openModal, closeModal, toast } from '../ui.js';
 import { today, addD, fmtD, num, f1, targets, settings, trendTxt } from '../calc.js';
 import { FOODS0 } from '../lib.js';
 import { go } from '../main.js';
+import { sb } from '../store.js';
 
 let day = today();
 const OFF = 'https://world.openfoodfacts.org';
@@ -37,6 +38,7 @@ export function vFood(el) {
     <div class="macro"><div><b>${Math.round(tot.p)}</b>белок / ${t.pr} г</div><div><b>${Math.round(tot.f)}</b>жиры / ${t.fat} г</div><div><b>${Math.round(tot.c)}</b>углев. / ${t.carb} г</div><div><b>${Math.max(0, t.kcal - Math.round(tot.k))}</b>осталось</div></div></div>
   <div class="band">
     <div class="row"><button class="pri" id="search">Найти продукт</button><button id="scan">Штрихкод</button><button id="photo">Фото этикетки</button><button id="manual">Вручную</button></div>
+    <button id="ai" style="width:100%;margin-top:8px">ИИ: опиши блюдо или сфотографируй тарелку</button>
     <div class="card"><h3>Съедено</h3><ul class="list">${f.items.map((i, n) => `<li><div><b>${esc(i.n)}</b> ${i.g ? `<span class="muted">${f1(i.g)} г</span>` : ''}<div class="small muted">${Math.round(num(i.k))} ккал · Б ${f1(num(i.p))} · Ж ${f1(num(i.f))} · У ${f1(num(i.c))}</div></div><button class="x" data-del="${n}" aria-label="Удалить">✕</button></li>`).join('') || '<li class="muted">Пока пусто.</li>'}</ul></div>
     ${recentCard()}
     <div class="card"><h3>Как считается норма</h3>
@@ -51,6 +53,7 @@ export function vFood(el) {
   $('#search', el).onclick = () => searchSheet(() => vFood(el));
   $('#scan', el).onclick = () => scanSheet(() => vFood(el));
   $('#manual', el).onclick = () => manualSheet(() => vFood(el));
+  $('#ai', el).onclick = () => aiSheet(() => vFood(el));
   $('#photo', el).onclick = () => manualSheet(() => vFood(el), { photo: true });
   $('#prof', el).onclick = () => go('profile');
 }
@@ -319,4 +322,78 @@ function manualSheet(done, { name = '', code = '', why = '', photo = false } = {
     upd();
     if (photo) $('#mphoto').click();
   });
+}
+
+// ---- ИИ: оценка блюда по описанию и/или фото (Gemini через серверную функцию food-ai) ----
+const AI_FN = 'https://zyagwphebikuntpratlt.supabase.co/functions/v1/food-ai';
+const DEMO_AI = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
+async function photoB64(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+}
+async function askAi(text, image) {
+  if (DEMO_AI) { await new Promise((r) => setTimeout(r, 400)); return { items: [{ n: 'Шашлык свиной (шея)', g: 200, kcal: 290, p: 19, f: 24, c: 0, note: 'демо-ответ: 5 кусков по ~40 г' }, { n: 'Лук маринованный', g: 30, kcal: 40, p: 1, f: 0, c: 9, note: 'демо-ответ' }], comment: '' }; }
+  const { data } = await sb.auth.getSession();
+  if (!data.session) throw new Error('Нужно войти в аккаунт.');
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 45000);
+  try {
+    const r = await fetch(AI_FN, { method: 'POST', signal: ac.signal, headers: { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, image }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404) throw new Error('Серверная функция food-ai ещё не развёрнута в Supabase.');
+    if (!r.ok) throw new Error(j.msg || 'Ошибка ' + r.status);
+    return j;
+  } catch (e) { if (e.name === 'AbortError') throw new Error('Нейросеть не ответила за 45 секунд.'); throw e; }
+  finally { clearTimeout(t); }
+}
+function aiSheet(done) {
+  let image = '';
+  openModal(`<h2>ИИ-оценка еды</h2><p class="small muted">Опиши, что и сколько съел: «шашлык свиной, 5 кусков, лаваш, томатный соус». Можно приложить фото тарелки. Оценка приблизительная — проверь граммы.</p>
+    <form id="af"><textarea id="at" rows="3" style="width:100%;margin-top:8px" placeholder="шашлык свиной, 5 кусков" aria-label="Описание еды"></textarea>
+    <div class="row" style="margin-top:8px"><label class="sm" style="flex:1"><input type="file" id="aph" accept="image/*" capture="environment" hidden><span class="btnlike">📷 Фото тарелки</span></label><span id="apn" class="small muted"></span></div>
+    <button class="pri" type="submit" id="ago" style="width:100%;margin-top:10px">Посчитать</button></form>
+    <p id="amsg" class="small" style="min-height:1.2em"></p><div id="ares"></div>
+    <p class="small muted" style="margin-top:10px">Запрос и фото уходят в Google Gemini через наш сервер. На бесплатном тарифе Google может использовать их для улучшения своих моделей.</p>`, () => {
+    $('#aph').onchange = async (e) => {
+      const f = e.target.files && e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      try { image = await photoB64(f); $('#apn').textContent = 'Фото добавлено ✓'; } catch { $('#apn').textContent = 'Не удалось прочитать фото'; }
+    };
+    $('#af').onsubmit = async (e) => {
+      e.preventDefault();
+      const text = $('#at').value.trim();
+      if (!text && !image) return toast('Опиши еду или добавь фото');
+      $('#ago').disabled = true; $('#amsg').style.color = ''; $('#amsg').textContent = 'Считаю…'; $('#ares').innerHTML = '';
+      try {
+        const r = await askAi(text, image);
+        if (!$('#ares')) return;
+        $('#amsg').textContent = r.items.length ? 'Проверь граммы, лишнее — сними галочку.' : (r.comment || 'Еда не распознана.');
+        showAi(r.items, done);
+      } catch (err) { if ($('#amsg')) { $('#amsg').style.color = '#e5534b'; $('#amsg').textContent = err.message; } }
+      finally { const b = $('#ago'); if (b) b.disabled = false; }
+    };
+    $('#at').focus();
+  });
+}
+function showAi(items, done) {
+  const tot = () => items.reduce((a, it, i) => { if (!$(`#ai${i}`)?.checked) return a; const g = num($(`#ag${i}`).value); return a + it.kcal * g / 100; }, 0);
+  $('#ares').innerHTML = `<ul class="list">${items.map((it, i) => `<li style="display:block"><label class="check" style="margin:0"><input type="checkbox" id="ai${i}" checked><span><b>${esc(it.n)}</b><span class="small muted" style="display:block">${per100txt([it.kcal, it.p, it.f, it.c])} на 100 г${it.note ? ' · ' + esc(it.note) : ''}</span></span></label>
+    <label class="small" style="display:flex;align-items:center;gap:8px;margin-top:6px">граммы<input id="ag${i}" inputmode="decimal" value="${it.g}" style="max-width:110px"></label></li>`).join('')}</ul>
+    <p id="atot" class="small"></p><button class="pri" id="aadd" style="width:100%">Добавить в дневник</button>`;
+  const upd = () => { $('#atot').textContent = `Итого: ${Math.round(tot())} ккал`; };
+  $('#ares').addEventListener('input', upd); $('#ares').addEventListener('change', upd); upd();
+  $('#aadd').onclick = () => {
+    let n = 0;
+    items.forEach((it, i) => {
+      if (!$(`#ai${i}`).checked) return;
+      const g = num($(`#ag${i}`).value); if (!g) return;
+      const per = [it.kcal, it.p, it.f, it.c], m = g / 100;
+      addItem({ n: it.n, g, per, k: per[0] * m, p: per[1] * m, f: per[2] * m, c: per[3] * m, ai: 1 }); n++;
+    });
+    if (!n) return toast('Ничего не выбрано');
+    closeModal(); toast('Добавлено: ' + n); done();
+  };
 }

@@ -25,6 +25,7 @@ export function vProgram(el) {
     <h1 style="margin-top:12px">${esc(p.name)}</h1>
     <p>${ARMS[s.arm]} · стиль: ${STYLES[s.style]}. ${p.sched === 'rotate' ? 'Тренировки идут по кругу по выбранным дням.' : 'Каждому дню недели — своя тренировка.'}</p></div>
   <div class="band">
+    ${needUpd(p) ? `<div class="card" style="border-color:var(--red)"><h3>Обновление программы</h3><p class="small muted" style="margin:6px 0 10px">В шаблон добавлены: бицепс в день «Бочина» (сидя на наклонной скамье ⇄ стоя со штангой через неделю) и чередование пресса в день «Верх» (подъём ног в висе ⇄ на скамье головой вниз). Записи тренировок не меняются.</p><button class="pri" id="progUpd">Добавить в мою программу</button></div>` : ''}
     <div class="card"><h3>Дни тренировок</h3>
       <div class="days" style="margin-top:10px">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button data-day="${d}" class="${p.days.includes(d) ? 'on' : ''}" aria-pressed="${p.days.includes(d)}">${DOW[d]}</button>`).join('')}</div>
       <div class="grid2" style="margin-top:10px">
@@ -61,11 +62,32 @@ function hint(p) {
   return `${n} трен./нед. ${n < 3 ? 'Каждая тренировка будет реже раза в неделю — лучше 3–4 дня.' : n > 4 ? 'Много для предплечий: следи за локтями, держи запас повторов.' : 'Оптимально.'}${cons ? ' Есть дни подряд — кисти и локтю нужен отдых, держи RIR 2–3.' : ''}`;
 }
 
+// Программа из шаблона «Армрестлинг + база, 3 дня», созданная до добавления бицепса и чередования пресса
+function needUpd(p) {
+  if (!/^Армрестлинг \+ база · 3 дня/.test(p.name) || p.upd2) return false;
+  const items = p.blocks.flatMap((b) => b.items);
+  return !items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc') || items.some((i) => i.ex === 'legRaise' && !i.alt);
+}
+function applyUpd(x) {
+  const items = x.blocks.flatMap((b) => b.items);
+  const lr = items.find((i) => i.ex === 'legRaise' && !i.alt);
+  if (lr) lr.alt = 'declSit';
+  if (!items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc')) {
+    const B = x.blocks.find((b) => b.items.some((i) => i.ex === 'boch')) || x.blocks[1];
+    if (B) {
+      const cur = { ex: 'curlInc', sets: 3, lo: 8, hi: 12, mode: 'rir', rir: 2, alt: 'curlStand' };
+      const at = B.items.findIndex((i) => i.ex === 'backExt');
+      if (at >= 0) B.items.splice(at, 0, cur); else B.items.push(cur);
+    }
+  }
+  x.upd2 = true;
+}
+
 function blockCard(b, bi) {
   return `<div class="card" data-b="${bi}"><div class="row" style="flex-wrap:nowrap"><input data-bname value="${esc(b.name)}" aria-label="Название тренировки"><button class="x" data-delb aria-label="Удалить блок">✕</button></div>
     <label class="check"><input type="checkbox" data-fin ${b.fin ? 'checked' : ''}><span>Финиш — добавлять в конец каждой тренировки<span class="small muted" style="display:block">Например, предплечья и пальцы. Такой блок не участвует в очереди.</span></span></label>
-    ${b.items.map((it, ii) => `<div class="item" data-i="${ii}"><button class="sm" data-info style="text-align:left;border:0;padding:0;background:none"><b>${esc(ex(it.ex).n)}</b></button>
-      <div class="row" style="gap:4px"><button class="x" data-mv="-1" aria-label="Выше">↑</button><button class="x" data-mv="1" aria-label="Ниже">↓</button><button class="x" data-deli aria-label="Убрать">✕</button></div>
+    ${b.items.map((it, ii) => `<div class="item" data-i="${ii}"><button class="sm" data-info style="text-align:left;border:0;padding:0;background:none"><b>${esc(ex(it.ex).n)}</b>${it.alt ? `<span class="small muted" style="display:block">⇄ через неделю: ${esc(ex(it.alt).n)}</span>` : ''}</button>
+      <div class="row" style="gap:4px"><button class="x" data-mv="-1" aria-label="Выше">↑</button><button class="x" data-mv="1" aria-label="Ниже">↓</button><button class="x" data-alt aria-label="Чередовать через неделю" title="Чередовать через неделю"${it.alt ? ' style="color:var(--red)"' : ''}>⇄</button><button class="x" data-deli aria-label="Убрать">✕</button></div>
       <div class="nums"><label>подходы<input inputmode="numeric" data-f="sets" value="${it.sets}"></label>
         <label>повт. от<input inputmode="numeric" data-f="lo" value="${it.lo}" ${it.mode === 'pct' ? 'disabled' : ''}></label>
         <label>до<input inputmode="numeric" data-f="hi" value="${it.hi}" ${it.mode === 'pct' ? 'disabled' : ''}></label>
@@ -113,6 +135,11 @@ function bind(el, p) {
     $$('.item', card).forEach((row) => {
       const ii = +row.dataset.i;
       $('[data-info]', row).onclick = () => exSheet(p.blocks[bi].items[ii].ex);
+      $('[data-alt]', row).onclick = () => {
+        const cur = p.blocks[bi].items[ii];
+        if (cur.alt) { if (window.confirm('Убрать чередование с «' + ex(cur.alt).n + '»?')) { mutate((x) => { delete x.blocks[bi].items[ii].alt; }); vProgram(el); } return; }
+        pickEx((id) => { if (id === cur.ex) return; mutate((x) => { x.blocks[bi].items[ii].alt = id; }); toast('Чередуется через неделю'); vProgram(el); });
+      };
       $('[data-deli]', row).onclick = () => { mutate((x) => { x.blocks[bi].items.splice(ii, 1); }); vProgram(el); };
       $$('[data-mv]', row).forEach((m) => (m.onclick = () => { mutate((x) => { const a = x.blocks[bi].items; const j = ii + +m.dataset.mv; if (j < 0 || j >= a.length) return; [a[ii], a[j]] = [a[j], a[ii]]; }); vProgram(el); }));
       $$('[data-f]', row).forEach((inp) => (inp.onchange = () => {
@@ -121,6 +148,8 @@ function bind(el, p) {
       }));
     });
   });
+  const pu = $('#progUpd', el);
+  if (pu) pu.onclick = () => { mutate(applyUpd); toast('Программа обновлена'); vProgram(el); };
   $('#progSel', el).onchange = (e) => { put('settings', { ...getCopy('settings', {}), active: e.target.value }); toast('Программа включена'); vProgram(el); };
   $('#progNew', el).onclick = () => $('#newProg', el).click();
   $$('[data-act]', el).forEach((b) => (b.onclick = () => { put('settings', { ...getCopy('settings', {}), active: b.dataset.act }); vProgram(el); }));

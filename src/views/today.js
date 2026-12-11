@@ -72,7 +72,7 @@ function card(item, log, no, open) {
   let h = `<div class="card ex${open ? ' open' : ''}${pr.full ? ' full' : ''}" data-item="${esc(item.ex)}">
     <button class="exh" data-tog aria-expanded="${open}"><span class="num">${pr.full ? '✓' : no}</span><span><b>${esc(e.n)}</b><small data-sub>${esc(sub)}</small></span><span class="chev">▾</span></button>
     <div class="prog"><i style="width:${pr.total ? Math.round((pr.done / pr.total) * 100) : 0}%"></i></div>
-    <div class="exb"><div class="row" style="justify-content:flex-end;margin-top:8px"><button class="sm" data-how="${esc(item.ex)}">Как делать</button></div>`;
+    <div class="exb"><div class="row" style="justify-content:${item.alt ? 'space-between' : 'flex-end'};margin-top:8px">${item.alt ? `<span class="small muted">⇄ Через неделю: ${esc(ex(item.alt).n)}</span>` : ''}<button class="sm" data-how="${esc(item.ex)}">Как делать</button></div>`;
   for (const side of sides(item.ex)) {
     const k = keyOf(item.ex, side);
     const t = target(item, k, cur);

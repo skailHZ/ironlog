@@ -115,3 +115,4 @@ label.check input{width:22px;height:22px;min-height:22px;flex:none;margin:1px 0 
 .ocrbtn span{font:700 17px var(--cond);color:var(--ink)}
 .ocrbtn small{color:var(--mute);font-size:13px}
 input.filled{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
+.btnlike{display:block;text-align:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600}
