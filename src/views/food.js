@@ -339,14 +339,14 @@ async function askAi(text, image) {
   if (DEMO_AI) { await new Promise((r) => setTimeout(r, 400)); return { items: [{ n: 'Шашлык свиной (шея)', g: 200, kcal: 290, p: 19, f: 24, c: 0, note: 'демо-ответ: 5 кусков по ~40 г' }, { n: 'Лук маринованный', g: 30, kcal: 40, p: 1, f: 0, c: 9, note: 'демо-ответ' }], comment: '' }; }
   const { data } = await sb.auth.getSession();
   if (!data.session) throw new Error('Нужно войти в аккаунт.');
-  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 45000);
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 65000);
   try {
     const r = await fetch(AI_FN, { method: 'POST', signal: ac.signal, headers: { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, image }) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 404) throw new Error('Серверная функция food-ai ещё не развёрнута в Supabase.');
     if (!r.ok) throw new Error(j.msg || 'Ошибка ' + r.status);
     return j;
-  } catch (e) { if (e.name === 'AbortError') throw new Error('Нейросеть не ответила за 45 секунд.'); throw e; }
+  } catch (e) { if (e.name === 'AbortError') throw new Error('Нейросеть не ответила за минуту — попробуй ещё раз.'); throw e; }
   finally { clearTimeout(t); }
 }
 function aiSheet(done) {

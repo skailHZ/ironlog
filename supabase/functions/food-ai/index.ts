@@ -8,6 +8,8 @@ const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const GKEY = Deno.env.get('GEMINI_API_KEY') || '';
 const MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-flash-latest';
+// Запасная модель: если основная перегружена (503/429) или не ответила вовремя
+const FALLBACK = Deno.env.get('GEMINI_FALLBACK') || 'gemini-flash-lite-latest';
 const DAY_LIMIT = 60; // запросов в сутки на пользователя
 const db = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 
@@ -65,18 +67,32 @@ Deno.serve(async (req) => {
 
     const parts: unknown[] = [{ text: PROMPT + (text ? `\n\nОписание: ${text}` : '\n\nОписания нет, оцени по фото.') }];
     if (img) parts.push({ inline_data: { mime_type: 'image/jpeg', data: img } });
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GKEY },
-      body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA } }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) return json({ error: 'gemini', status: r.status, msg: j?.error?.message || 'Нейросеть не ответила.' }, 502);
+    const payload = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA } });
+    const call = async (model: string, ms: number) => {
+      const ac = new AbortController();
+      const t = setTimeout(() => ac.abort(), ms);
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GKEY }, body: payload,
+        });
+        return { model, status: r.status, ok: r.ok, j: await r.json().catch(() => ({})) };
+      } catch (_e) {
+        return { model, status: 504, ok: false, j: { error: { message: 'Нейросеть не ответила вовремя.' } } };
+      } finally { clearTimeout(t); }
+    };
+    // основная модель → при перегрузке/тайм-ауте запасная → ещё раз основная
+    let res = await call(MODEL, 22000);
+    for (const m of [FALLBACK, MODEL]) {
+      if (res.ok || ![429, 500, 503, 504].includes(res.status)) break;
+      res = await call(m, 15000);
+    }
+    const j = res.j;
+    if (!res.ok) return json({ error: 'gemini', status: res.status, msg: res.status === 503 || res.status === 429 ? 'Нейросеть Google сейчас перегружена — попробуй через минуту.' : (j?.error?.message || 'Нейросеть не ответила.') }, 502);
     const out = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
     const items = (Array.isArray(out.items) ? out.items : []).slice(0, 20).map((i: any) => ({
       n: String(i.n || 'Блюдо').slice(0, 80), g: clamp(i.g, 0, 3000), kcal: clamp(i.kcal, 0, 950), p: clamp(i.p, 0, 100), f: clamp(i.f, 0, 100), c: clamp(i.c, 0, 100), note: String(i.note || '').slice(0, 200),
     }));
-    return json({ items, comment: String(out.comment || '').slice(0, 300), model: MODEL });
+    return json({ items, comment: String(out.comment || '').slice(0, 300), model: res.model });
   } catch (e) {
     return json({ error: 'server', msg: String((e as Error)?.message || e) }, 500);
   }
