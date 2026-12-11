@@ -7,9 +7,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const GKEY = Deno.env.get('GEMINI_API_KEY') || '';
-const MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-flash-latest';
-// Запасная модель: если основная перегружена (503/429) или не ответила вовремя
-const FALLBACK = Deno.env.get('GEMINI_FALLBACK') || 'gemini-flash-lite-latest';
+// Названия моделей — из документации Google (aistudio.google.com/docs/models). Flash-Lite бесплатна и быстрая.
+const MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
+// Запасная: если основная перегружена (503/429), не ответила вовремя или недоступна (404)
+const FALLBACK = Deno.env.get('GEMINI_FALLBACK') || 'gemini-3.1-flash-lite';
 const DAY_LIMIT = 60; // запросов в сутки на пользователя
 const db = createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
 
@@ -80,10 +81,10 @@ Deno.serve(async (req) => {
         return { model, status: 504, ok: false, j: { error: { message: 'Нейросеть не ответила вовремя.' } } };
       } finally { clearTimeout(t); }
     };
-    // основная модель → при перегрузке/тайм-ауте запасная → ещё раз основная
-    let res = await call(MODEL, 22000);
+    // основная модель → при перегрузке/тайм-ауте/404 запасная → ещё раз основная
+    let res = await call(MODEL, 15000);
     for (const m of [FALLBACK, MODEL]) {
-      if (res.ok || ![429, 500, 503, 504].includes(res.status)) break;
+      if (res.ok || ![404, 429, 500, 503, 504].includes(res.status)) break;
       res = await call(m, 15000);
     }
     const j = res.j;
