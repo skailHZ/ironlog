@@ -100,13 +100,13 @@ label.check input{width:22px;height:22px;min-height:22px;flex:none;margin:1px 0 
 .seg button.on{background:var(--red);color:#fff}
 /* Сворачиваемые упражнения */
 .ex{padding:0;overflow:hidden}
-.ex>.exh{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:64px;padding:10px 14px;border:0;border-radius:0;background:none;text-align:left;font-weight:400}
-.ex>.exh .num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--bg);font:700 15px var(--cond)}
-.ex.full>.exh .num{background:var(--ok);color:#fff}
-.ex>.exh b{display:block;font:700 19px/1.1 var(--cond)}
-.ex>.exh small{display:block;color:var(--mute);font-size:14px;margin-top:2px}
-.ex>.exh .chev{transition:transform .2s;font-size:18px;color:var(--mute)}
-.ex.open>.exh .chev{transform:rotate(180deg)}
+.ex .exh{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:64px;padding:10px 14px;border:0;border-radius:0;background:none;text-align:left;font-weight:400}
+.ex .exh .num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--bg);font:700 15px var(--cond)}
+.ex.full .exh .num{background:var(--ok);color:#fff}
+.ex .exh b{display:block;font:700 19px/1.1 var(--cond)}
+.ex .exh small{display:block;color:var(--mute);font-size:14px;margin-top:2px}
+.ex .exh .chev{transition:transform .2s;font-size:18px;color:var(--mute)}
+.ex.open .exh .chev{transform:rotate(180deg)}
 .ex>.exb{display:none;padding:0 14px 14px}
 .ex.open>.exb{display:block}
 .prog{height:4px;background:var(--line)}.prog i{display:block;height:100%;background:var(--ok)}
@@ -131,3 +131,18 @@ details.hint[open]>summary{color:var(--ink);border-color:var(--ink)}
 .fab{position:fixed;right:max(4vw,16px);bottom:calc(84px + env(safe-area-inset-bottom));width:56px;height:56px;min-height:0;padding:0;border-radius:50%;border:0;background:var(--red);color:#fff;font:400 34px/1 Barlow,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:4;display:flex;align-items:center;justify-content:center}
 .acts{display:grid;gap:8px;margin-top:12px}
 .acts button{text-align:left;padding:14px 16px}
+
+.water .bar{margin:8px 0 10px}.water .bar i{background:#3b8fd9}
+.wbtn{gap:8px;flex-wrap:nowrap;align-items:center}.wbtn .sm{min-width:44px}
+.exhw{display:flex;align-items:center}.exhw .exh{flex:1;min-width:0}
+.how{flex:none;width:34px;height:34px;min-height:34px;padding:0;margin-right:10px;border-radius:50%;font-weight:700;color:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stats b{display:block;font:700 26px/1 var(--cond)}.stats span{font-size:12px;color:var(--mute)}
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,11px);grid-auto-columns:11px;gap:3px;margin:8px 0;justify-content:start}
+.heat i{border-radius:2px;background:var(--line)}.heat i.on{background:var(--red)}.heat i.pr{background:#f0a020}.heat i.fut{background:none}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) 64px auto;gap:10px;align-items:center;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:left;min-height:48px}
+.srow b{font-size:15px;font-weight:600}.srow.on b{color:var(--red)}.srow svg{width:64px;height:24px}
+.up{color:var(--ok)}.dn{color:#e5534b}
+.badges{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.badge{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--red2)}.badge.next{background:none;border:1px dashed var(--line);color:var(--mute)}
+.lnk{border:0;background:none;padding:0;min-height:0;color:inherit;text-decoration:underline;font:inherit}

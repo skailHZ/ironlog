@@ -1,6 +1,6 @@
-import { get, getCopy, put } from '../store.js';
+import { get, getCopy, put, keys } from '../store.js';
 import { $, $$, esc, uid, openModal, closeModal, toast, hint, fab } from '../ui.js';
-import { today, addD, fmtD, settings, blocksFor, targets, num } from '../calc.js';
+import { today, addD, fmtD, settings, blocksFor, targets, num, suppOn, suppBack } from '../calc.js';
 import { SUPP0, WHEN, MEAL, SUPP_DAYS } from '../lib.js';
 import { scanSheet, askAi, photoB64 } from './food.js';
 
@@ -17,10 +17,21 @@ function migrate() {
 }
 const listOf = () => get('supps', { list: SUPP0 }).list || [];
 const saveList = (list) => put('supps', { ...getCopy('supps', {}), list, v: 2 });
+// Удалённые остаются в данных с датой удаления — чтобы история приёма не теряла названия
+const alive = () => listOf().filter((s) => !s.del);
+const upd = (id, fn) => saveList(listOf().map((s) => (s.id === id ? fn({ ...s }) : s)));
+const isPaused = (s) => (s.pz || []).some(([, b]) => !b);
+function taken(id) {
+  const ds = keys('s-').filter((k) => get(k, {})[id]).map((k) => k.slice(2)).sort();
+  const from = addD(today(), -90);
+  return { n: ds.filter((d) => d >= from).length, all: ds.length, last: ds.at(-1), first: ds[0] };
+}
 
 export function vSupps(el) {
   migrate();
-  const list = listOf();
+  const all = listOf().filter((s) => !s.del || day < s.del);
+  const list = all.filter((s) => suppOn(s, day));
+  const off = all.filter((s) => !suppOn(s, day));
   const chk = get('s-' + day, {});
   const tr = !!blocksFor(day);
   const w = settings().w;
@@ -41,11 +52,12 @@ export function vSupps(el) {
     <h1>БАДы: ${done} из ${todays.length}${hint('<p>Отмечай ✓, что принял. Нажми на добавку, чтобы изменить время, дозу, дни или напоминание.</p><p>Добавки «только тренировки» скрываются в дни отдыха. Протеин в день отдыха появляется, только если едой не добрана норма белка.</p><p>Список по умолчанию — добавки с хорошей доказательной базой. Это не назначение: при болезнях и лекарствах согласуй с врачом.</p>')}</h1></div><div class="band">
     ${WHEN.map((wh) => { const its = todays.filter((s) => slot(s) === wh); return its.length ? `<div class="card"><h3>${wh}</h3><ul class="list">${its.map(row).join('')}</ul></div>` : ''; }).join('')}
     ${hidden.length ? `<p class="small muted">Сегодня не нужно: ${hidden.map((s) => esc(s.n)).join(', ')}</p>` : ''}
+    ${off.length ? `<p class="small muted">Перерыв: ${off.map((s) => { const b = suppBack(s, day); return `<button class="lnk" data-ed="${esc(s.id)}">${esc(s.n)}${b ? ' — до ' + fmtD(b) : isPaused(s) ? ' — пауза' : ''}</button>`; }).join(', ')}</p>` : ''}
   </div>`;
   const re = () => vSupps(el);
   $$('[data-d]', el).forEach((b) => (b.onclick = () => { day = addD(day, +b.dataset.d); re(); }));
   $$('[data-c]', el).forEach((b) => (b.onclick = () => { const c = getCopy('s-' + day, {}); c[b.dataset.c] = !c[b.dataset.c]; put('s-' + day, c); re(); }));
-  $$('[data-ed]', el).forEach((b) => (b.onclick = () => suppForm(list.find((s) => s.id === b.dataset.ed), re)));
+  $$('[data-ed]', el).forEach((b) => (b.onclick = () => suppForm(all.find((s) => s.id === b.dataset.ed), re)));
   fab(el, 'БАДы', [
     ['Добавить вручную', () => suppForm(null, re)],
     ['Сканировать штрихкод банки', () => scanSheet(re, (code) => byCode(code, re))],
@@ -68,19 +80,40 @@ function suppForm(s, done, { photo = false, pre = {} } = {}) {
       <label>В день отдыха<select name="wr">${opt([['', 'так же'], ...WHEN.slice(0, 4).map((v) => [v, v])], x.wr || '')}</select></label>
       <label>Напоминание${hint('<p>Время — по желанию. Пусто — без уведомления. Уведомления включаются в профиле.</p>')}<input name="time" type="time" value="${esc(x.time || '')}"></label></div>
     <label style="margin-top:8px">Заметка<input name="note" value="${esc(x.note || '')}"></label>
-    <div class="row" style="margin-top:12px"><button class="pri" type="submit" style="flex:1">Сохранить</button>${s ? '<button type="button" id="sdel">Удалить</button>' : ''}</div></form>`, () => {
+    <div class="row" style="margin-top:10px;align-items:center;gap:6px;flex-wrap:wrap"><label class="check" style="margin:0"><input type="checkbox" name="cy" ${x.cyc ? 'checked' : ''}><span>Циклом: приём</span></label>
+      <input name="con" inputmode="numeric" value="${x.cyc ? x.cyc.on : 30}" style="width:56px" aria-label="Дней приёма"> дн. / перерыв <input name="coff" inputmode="numeric" value="${x.cyc ? x.cyc.off : 30}" style="width:56px" aria-label="Дней перерыва"> дн.
+      ${hint(`<p>Цикл считается от дня, когда его включил${x.cyc ? ` (${fmtD(x.cyc.start)})` : ''}. В дни перерыва добавка уходит из списка и из напоминаний, отметки прошлых дней остаются.</p>${/креатин/i.test(x.n) ? '<p>Креатин: обзоры ISSN считают 3–5 г в день безопасными и без перерывов, так что цикл — по самочувствию. Если беспокоит ЖКТ — не пей 10 г разом: понос заметно чаще после одной дозы 10 г, чем после 2 × 5 г.</p><p class="ref">Kreider et al. JISSN 2017 · Ostojic, Ahmetovic. Res Sports Med 2008 (PMID 18373286).</p>' : ''}`, 'Про цикл')}</div>
+    ${s ? (() => { const h = taken(s.id); return `<p class="small muted" style="margin:10px 0 0">${h.all ? `Принимал ${h.n} дн. за 90 дней · всего ${h.all} · последний раз ${fmtD(h.last)}` : 'Отметок приёма пока нет'}${isPaused(s) ? ' · <b>на паузе</b>' : ''}</p>`; })() : ''}
+    <div class="row" style="margin-top:12px"><button class="pri" type="submit" style="flex:1">Сохранить</button>${s ? `<button type="button" id="spause">${isPaused(s) ? 'Возобновить' : 'Пауза'}</button><button type="button" id="sdel" class="x" aria-label="Удалить" style="width:44px">🗑</button>` : ''}</div></form>`, () => {
     const F = $('#spf');
     F.onsubmit = (e) => {
       e.preventDefault();
       const n = F.n.value.trim();
       if (!n) return toast('Укажи название');
       const rec = { ...(s || { id: uid() }), n, d: x.d === '@caf' ? '@caf' : F.d.value.trim(), tr: +F.tr.value, w: F.w.value, m: F.m.value, wr: F.wr.value, time: F.time.value, note: F.note.value.trim() };
+      const con = Math.round(num(F.con.value)), coff = Math.round(num(F.coff.value));
+      if (F.cy.checked) {
+        if (con < 1 || coff < 1) return toast('Укажи дни приёма и перерыва');
+        rec.cyc = x.cyc && x.cyc.on === con && x.cyc.off === coff ? x.cyc : { on: con, off: coff, start: today() };
+      } else delete rec.cyc;
       const list = listOf();
       saveList(s ? list.map((y) => (y.id === s.id ? rec : y)) : [...list, rec]);
       closeModal(); toast('Сохранено'); done();
     };
     const del = $('#sdel');
-    if (del) del.onclick = () => { if (window.confirm('Удалить «' + s.n + '» из списка?')) { saveList(listOf().filter((y) => y.id !== s.id)); closeModal(); done(); } };
+    if (del) del.onclick = () => { if (window.confirm('Убрать «' + s.n + '» из списка? Отметки прошлых дней сохранятся. Если нужен перерыв — лучше «Пауза».')) { upd(s.id, (y) => ({ ...y, del: today() })); closeModal(); done(); } };
+    const pz = $('#spause');
+    if (pz) pz.onclick = () => {
+      const t = today();
+      upd(s.id, (y) => {
+        const l = (y.pz || []).map((p) => p.slice());
+        const open = l.find(([, b]) => !b);
+        if (open) { if (open[0] >= t) l.splice(l.indexOf(open), 1); else open[1] = t; }
+        else l.push([t, null]);
+        return { ...y, pz: l };
+      });
+      closeModal(); toast(isPaused(s) ? 'Снова в списке' : 'На паузе с сегодня'); done();
+    };
     const ph = $('#sph');
     if (ph) {
       ph.onchange = async (e) => {
@@ -111,7 +144,7 @@ async function byCode(code, done) {
     const j = r.ok ? await r.json() : {};
     if (j.status === 1 && j.product) name = [j.product.product_name_ru || j.product.product_name, j.product.brands].filter(Boolean).join(' · ');
   } catch (e) { /* нет связи — просто без названия */ }
-  const same = listOf().find((s) => s.code === code);
+  const same = alive().find((s) => s.code === code);
   if (same) { toast('Уже в списке'); return suppForm(same, done); }
   suppForm(null, done, { pre: { n: name, code } });
   toast(name ? 'Нашёл: ' + name : 'В базе нет — сфотографируй банку или введи вручную');
@@ -119,7 +152,7 @@ async function byCode(code, done) {
 
 // Схема приёма от ИИ: предлагает время для всех добавок, применяется только после подтверждения
 function planSheet(done) {
-  const list = listOf();
+  const list = alive().filter((s) => suppOn(s, today()));
   if (!list.length) return toast('Список пуст');
   const p = settings();
   openModal(`<h2>Схема приёма${hint('<p>ИИ распределит добавки по времени и дням с учётом совместимости и тренировок. Ничего не меняется, пока не нажмёшь «Применить».</p><p>Список названий уходит в Google Gemini через наш сервер. Это не назначение врача.</p>')}</h2>

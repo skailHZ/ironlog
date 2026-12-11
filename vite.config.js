@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icon-192.png', 'push-sw.js'],
+      includeAssets: ['favicon.svg', 'icon-192.png', 'apple-touch-icon.png', 'push-sw.js'],
       manifest: {
         name: 'IronLog — дневник силы и армрестлинга',
         short_name: 'IronLog',

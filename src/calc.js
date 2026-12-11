@@ -207,3 +207,43 @@ export function trendTxt() {
   const diff = wk - want;
   return `Факт ${wk > 0 ? '+' : ''}${f1(wk)} кг/нед при цели ${want > 0 ? '+' : ''}${f1(want)}. ${Math.abs(diff) < 0.15 ? 'Всё по плану.' : diff < 0 ? 'Добавь ~150–200 ккал в день.' : 'Убери ~150–200 ккал в день.'}`;
 }
+
+// ---- Добавки: пауза, цикл, удаление (история приёма не трогается) ----
+export function suppOn(s, d) {
+  if (s.del && d >= s.del) return false;
+  for (const [a, b] of s.pz || []) if (d >= a && (!b || d < b)) return false;
+  const c = s.cyc;
+  if (c && c.on > 0 && c.off > 0 && c.start && d >= c.start) {
+    const k = Math.round((pd(d) - pd(c.start)) / 864e5) % (c.on + c.off);
+    if (k >= c.on) return false;
+  }
+  return true;
+}
+// Когда добавка снова в деле (для подписи «перерыв до …»)
+export function suppBack(s, d) {
+  if (s.del && d >= s.del) return null;
+  if ((s.pz || []).some(([a, b]) => d >= a && !b)) return null;
+  for (let i = 1; i <= 400; i++) { const x = addD(d, i); if (suppOn(s, x)) return x; }
+  return null;
+}
+
+// ---- Вода: EFSA 2010 — 2,5 л/сут для мужчин (2,0 — для женщин), вместе с водой из еды; +0,5 л в день тренировки ----
+export const waterNorm = (date) => (settings().sex === 'f' ? 2000 : 2500) + (blocksFor(date) ? 500 : 0);
+// Вода в продукте: масса минус белки, жиры, углеводы и ~1% золы. Напитки (вода, чай) — почти вся масса.
+export const waterOf = (i) => {
+  if (i.wat != null) return num(i.wat);
+  const g = num(i.g);
+  if (!g) return 0;
+  const dry = num(i.p) + num(i.f) + num(i.c) + (num(i.k) > 0 ? g * 0.01 : 0);
+  return Math.max(0, g - dry);
+};
+
+// ---- Рекорды: лучший результат по упражнению до даты ----
+export function bestBefore(k, date) {
+  let e = 0, r = 0;
+  for (const x of keys('w-')) {
+    if (x.slice(2) >= date) continue;
+    for (const s of workSets((get(x).ex || {})[k])) { const w = num(s.w), n = num(s.r); if (w > 0 && n <= 12) e = Math.max(e, e1rm(w, n)); if (!w) r = Math.max(r, n); }
+  }
+  return { e, r };
+}

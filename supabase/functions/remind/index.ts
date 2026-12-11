@@ -95,7 +95,7 @@ function due(d: Docs, now: { date: string; dow: number; min: number }) {
   if (n.supps.on) {
     const list = (d.supps && d.supps.list) || [];
     const chk = d['s-' + now.date] || {};
-    for (const s of list) if (s.time && isTime(s.time) && !chk[s.id] && (s.tr === 2 ? !blk : s.tr === 1 || s.tr === 3 ? !!blk : true)) out.push({ id: 'supp-' + s.id, title: 'БАДы', body: `${s.n}${s.d && s.d !== '@caf' ? ' — ' + s.d : ''}`, view: 'supps' });
+    for (const s of list) if (s.time && isTime(s.time) && !chk[s.id] && suppOn(s, now.date) && (s.tr === 2 ? !blk : s.tr === 1 || s.tr === 3 ? !!blk : true)) out.push({ id: 'supp-' + s.id, title: 'БАДы', body: `${s.n}${s.d && s.d !== '@caf' ? ' — ' + s.d : ''}`, view: 'supps' });
   }
   return out;
 }
@@ -162,3 +162,16 @@ Deno.serve(async (req) => {
     return json({ error: String(e) }, 500);
   }
 });
+
+// Пауза, цикл и удаление добавки — та же логика, что в приложении (src/calc.js suppOn)
+function suppOn(s: any, d: string): boolean {
+  if (s.del && d >= s.del) return false;
+  for (const [a, b] of s.pz || []) if (d >= a && (!b || d < b)) return false;
+  const c = s.cyc;
+  if (c && c.on > 0 && c.off > 0 && c.start && d >= c.start) {
+    const day = (x: string) => Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10));
+    const k = Math.round((day(d) - day(c.start)) / 864e5) % (c.on + c.off);
+    if (k >= c.on) return false;
+  }
+  return true;
+}

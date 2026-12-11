@@ -1,7 +1,7 @@
 import { get, getCopy, put } from '../store.js';
 import { daysSinceFile, downloadJson } from '../backup.js';
-import { $, $$, esc, startTimer, hint } from '../ui.js';
-import { today, addD, fmtD, num, f1, blocksFor, activeProgram, isDeload, setsFor, ex, sides, keyOf, SIDE_N, lastSets, target, nextAfter, cleanPrograms } from '../calc.js';
+import { $, $$, esc, startTimer, hint, toast } from '../ui.js';
+import { today, addD, fmtD, num, f1, blocksFor, activeProgram, isDeload, setsFor, ex, sides, keyOf, SIDE_N, lastSets, target, nextAfter, cleanPrograms, bestBefore, e1rm } from '../calc.js';
 import { go } from '../main.js';
 import { exSheet } from './exsheet.js';
 
@@ -73,9 +73,9 @@ function card(item, log, no, open) {
   const range = item.mode === 'pct' ? '' : `${item.lo}–${item.hi}${e.unit === 'sec' ? ' с' : ''}`;
   const { pr, sub } = headTxt(item, log);
   let h = `<div class="card ex${open ? ' open' : ''}${pr.full ? ' full' : ''}" data-item="${esc(item.ex)}">
-    <button class="exh" data-tog aria-expanded="${open}"><span class="num">${pr.full ? '✓' : no}</span><span><b>${esc(e.n)}</b><small data-sub>${esc(sub)}</small></span><span class="chev">▾</span></button>
+    <div class="exhw"><button class="exh" data-tog aria-expanded="${open}"><span class="num">${pr.full ? '✓' : no}</span><span><b>${esc(e.n)}</b><small data-sub>${esc(sub)}</small></span><span class="chev">▾</span></button><button class="how" data-how="${esc(item.ex)}" aria-label="Как делать: ${esc(e.n)}" title="Как делать">?</button></div>
     <div class="prog"><i style="width:${pr.total ? Math.round((pr.done / pr.total) * 100) : 0}%"></i></div>
-    <div class="exb"><div class="row" style="justify-content:${item.alt ? 'space-between' : 'flex-end'};margin-top:8px">${item.alt ? `<span class="small muted">⇄ Через неделю: ${esc(ex(item.alt).n)}</span>` : ''}<button class="sm" data-how="${esc(item.ex)}">Как делать</button></div>`;
+    <div class="exb">${item.alt ? `<p class="small muted" style="margin:8px 0 0">⇄ Через неделю: ${esc(ex(item.alt).n)}</p>` : ''}`;
   for (const side of sides(item.ex)) {
     const k = keyOf(item.ex, side);
     const t = target(item, k, cur);
@@ -104,6 +104,18 @@ function nextTxt(item, k, sets) {
   if (!n || (!n.w && !n.r)) return 'Заполни подходы — здесь появится расчёт на следующую тренировку.';
   const e = ex(item.ex);
   return `Следующая тренировка: <b>${n.w ? f1(n.w) + ' кг' : e.unit === 'reps' ? 'свой вес' : '—'}</b> × <b>${n.r}${e.unit === 'sec' ? ' с' : ''}</b> в подходе <span class="small muted">(${esc(n.why)})</span>`;
+}
+
+// Рекорд: оценка 1ПМ (с весом, до 12 повт.) или повторы/секунды (свой вес) выше всех прошлых тренировок
+function prToast(k, exId, s, all) {
+  const w = num(s.w), n = num(s.r);
+  if (!n) return;
+  const b = bestBefore(k, cur);
+  const other = all.filter((x) => x !== s && x.ok);
+  if (w > 0 && n <= 12) {
+    const v = e1rm(w, n);
+    if (b.e && v > b.e + 0.05 && other.every((x) => e1rm(num(x.w), num(x.r)) < v)) toast(`🏆 Рекорд! ~${f1(v)} кг на 1 повтор (было ${f1(b.e)})`);
+  } else if (!w && b.r && n > b.r && other.every((x) => num(x.w) || num(x.r) < n)) toast(`🏆 Рекорд! ${n} ${ex(exId).unit === 'sec' ? 'с' : 'повт.'} (было ${b.r})`);
 }
 
 function itemOf(exId) {
@@ -166,6 +178,7 @@ function bind(el) {
     box.querySelector('[data-next]').innerHTML = nextTxt(itemOf(exId), k, a);
     save(l);
     refreshHead(b.closest('.ex'), itemOf(exId), l, s.ok);
+    if (s.ok) prToast(k, exId, s, a);
     const it = itemOf(exId);
     if (s.ok && it && it.ss) {
       // суперсет: после ведущего — сразу к партнёру; после второго — отдых и обратно к ведущему
