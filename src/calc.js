@@ -1,5 +1,5 @@
 // Расчёты: даты, расписание, прогрессия, питание.
-import { get, keys } from './store.js';
+import { get, keys, put } from './store.js';
 import { BUILTIN, WAVE } from './lib.js';
 
 // ---- даты (локальные, без UTC) ----
@@ -21,7 +21,28 @@ export function exAll() {
   for (const e of own) m[e.id] = { cat: 'other', side: false, unit: 'kg', inc: 2.5, rest: 120, prim: [], sec: [], how: [], err: [], lever: '', ...e, own: true };
   return m;
 }
-export const ex = (id) => exAll()[id] || { n: 'Удалённое упражнение', unit: 'kg', inc: 2.5, rest: 120, prim: [], sec: [], how: [], err: [] };
+// Неизвестное упражнение: либо своё удалённое (чистится из программ), либо из новой версии приложения,
+// которой ещё нет на этом устройстве — тогда просим браузер обновить приложение.
+let swAsked = false;
+function unknownEx(id) {
+  if (!swAsked && !String(id).startsWith('u') && typeof navigator !== 'undefined' && navigator.serviceWorker) {
+    swAsked = true;
+    navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+  }
+  return { n: String(id).startsWith('u') ? 'Удалённое упражнение' : 'Новое упражнение — обнови приложение', unit: 'kg', inc: 2.5, rest: 120, prim: [], sec: [], how: [], err: [] };
+}
+export const ex = (id) => exAll()[id] || unknownEx(id);
+// Убирает из всех программ свои упражнения, которых больше нет в библиотеке (и чередования с ними).
+// Встроенные id не трогаем: их может не знать только устаревшая версия приложения.
+export function cleanPrograms(only) {
+  const all = exAll();
+  const gone = (id) => id && String(id).startsWith('u') && !all[id] && (!only || id === only);
+  const doc = get('programs', { list: [] });
+  let n = 0;
+  const list = (doc.list || []).map((p) => ({ ...p, blocks: p.blocks.map((b) => ({ ...b, items: b.items.filter((i) => { if (gone(i.ex)) { n++; return false; } return true; }).map((i) => { if (gone(i.alt)) { n++; const { alt, ...rest } = i; return rest; } return i; }) })) }));
+  if (n) put('programs', { ...doc, list });
+  return n;
+}
 
 // ---- программа и расписание ----
 export const ageFrom = (birth) => { const b = pd(birth), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--; return a; };

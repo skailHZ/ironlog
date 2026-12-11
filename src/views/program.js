@@ -1,6 +1,6 @@
 import { get, getCopy, put } from '../store.js';
 import { $, $$, esc, uid, openModal, closeModal, toast } from '../ui.js';
-import { today, addD, fmtD, DOW, settings, programs, activeProgram, blocksFor, plannedBlock, isDeload, exAll, ex, num } from '../calc.js';
+import { today, addD, fmtD, DOW, settings, programs, activeProgram, blocksFor, plannedBlock, isDeload, exAll, ex, num, cleanPrograms } from '../calc.js';
 import { TEMPLATES, STYLES, ARMS, SCIENCE, CATS, MUSCLES } from '../lib.js';
 import { exSheet } from './exsheet.js';
 
@@ -13,6 +13,7 @@ function mutate(fn) {
 }
 
 export function vProgram(el) {
+  cleanPrograms();
   const p = activeProgram();
   if (!p) return vNew(el, true);
   const s = settings();
@@ -240,6 +241,13 @@ function exForm(id, cb) {
       cb(rec.id);
     };
     const d = $('#edel');
-    if (d) d.onclick = () => { const lib = getCopy('exlib', { list: [] }); lib.list = lib.list.filter((x) => x.id !== id); put('exlib', lib); closeModal(); };
+    if (d) d.onclick = () => {
+      const used = programs().filter((p) => p.blocks.some((b) => b.items.some((i) => i.ex === id || i.alt === id))).map((p) => '«' + p.name + '»');
+      if (used.length && !window.confirm('Упражнение есть в программах: ' + used.join(', ') + '. Удалить его из библиотеки и из этих программ? Записи прошлых тренировок останутся.')) return;
+      const lib = getCopy('exlib', { list: [] }); lib.list = lib.list.filter((x) => x.id !== id); put('exlib', lib);
+      const n = cleanPrograms(id);
+      closeModal();
+      toast(n ? 'Удалено, программы обновлены' : 'Удалено');
+    };
   });
 }

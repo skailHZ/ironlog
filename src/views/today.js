@@ -1,12 +1,13 @@
 import { get, getCopy, put } from '../store.js';
 import { $, $$, esc, startTimer } from '../ui.js';
-import { today, addD, fmtD, num, f1, blocksFor, activeProgram, isDeload, setsFor, ex, sides, keyOf, SIDE_N, lastSets, target, nextAfter } from '../calc.js';
+import { today, addD, fmtD, num, f1, blocksFor, activeProgram, isDeload, setsFor, ex, sides, keyOf, SIDE_N, lastSets, target, nextAfter, cleanPrograms } from '../calc.js';
 import { go } from '../main.js';
 import { exSheet } from './exsheet.js';
 
 let cur = today();
 export function vToday(el, opts) {
   if (opts.date) cur = opts.date;
+  cleanPrograms();
   const p = activeProgram();
   const blocks = blocksFor(cur);
   const log = get('w-' + cur, {});
