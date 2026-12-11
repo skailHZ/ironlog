@@ -19,7 +19,10 @@ export function vProgram(el) {
   const main = p.blocks.filter((b) => !b.fin);
   const days14 = [...Array(14)].map((_, i) => addD(today(), i));
   const startIdx = (p.off || 0) % Math.max(main.length, 1);
-  el.innerHTML = `<div class="hero"><span class="tag">Активная программа</span><h1>${esc(p.name)}</h1>
+  const all = programs();
+  el.innerHTML = `<div class="hero"><label class="small" style="color:var(--mute)">Активная программа
+      <div class="row" style="margin-top:4px;flex-wrap:nowrap"><select id="progSel" aria-label="Активная программа" style="flex:1;min-width:0">${all.map((x) => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="pri" id="progNew" type="button" style="flex:none">+ новая</button></div></label>
+    <h1 style="margin-top:12px">${esc(p.name)}</h1>
     <p>${ARMS[s.arm]} · стиль: ${STYLES[s.style]}. ${p.sched === 'rotate' ? 'Тренировки идут по кругу по выбранным дням.' : 'Каждому дню недели — своя тренировка.'}</p></div>
   <div class="band">
     <div class="card"><h3>Дни тренировок</h3>
@@ -118,6 +121,8 @@ function bind(el, p) {
       }));
     });
   });
+  $('#progSel', el).onchange = (e) => { put('settings', { ...getCopy('settings', {}), active: e.target.value }); toast('Программа включена'); vProgram(el); };
+  $('#progNew', el).onclick = () => $('#newProg', el).click();
   $$('[data-act]', el).forEach((b) => (b.onclick = () => { put('settings', { ...getCopy('settings', {}), active: b.dataset.act }); vProgram(el); }));
   $$('[data-dup]', el).forEach((b) => (b.onclick = () => { const list = getCopy('programs', { list: [] }).list; const src = list.find((x) => x.id === b.dataset.dup); list.push({ ...structuredClone(src), id: uid(), name: src.name + ' (копия)' }); saveProgs(list); vProgram(el); }));
   $$('[data-delp]', el).forEach((b) => (b.onclick = () => {
