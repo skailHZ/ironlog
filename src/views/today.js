@@ -79,7 +79,7 @@ function card(item, log, no, open) {
     const prev = lastSets(k, cur);
     const mine = ((log.ex || {})[k] || []);
     h += `<div data-k="${esc(k)}">${side ? `<div class="side">${SIDE_N[side]} рука</div>` : ''}
-      <div class="chips"><span class="chip">${n} × ${item.mode === 'pct' ? (t.r || '') : range}</span><span class="chip">отдых ${Math.round(e.rest / 60 * 2) / 2} мин</span>
+      <div class="chips"><span class="chip">${n} × ${item.mode === 'pct' ? (t.r || '') : range}</span>${item.ss ? `<span class="chip r">суперсет с «${esc(ex(item.ss).n)}»${item.ssLead ? ': сразу к нему, без отдыха' : ', потом отдых'}</span>` : `<span class="chip">отдых ${Math.round(e.rest / 60 * 2) / 2} мин</span>`}
       ${t.w != null || t.r ? `<span class="chip r">цель: ${t.w ? f1(t.w) + ' кг × ' : ''}${t.r}${e.unit === 'sec' ? ' с' : ''}</span>` : ''}</div>
       <div class="small muted">${esc(t.why || '')}${prev ? ` · прошлый раз ${fmtD(prev.date)}: ${prev.sets.filter((s) => num(s.r)).map((s) => (num(s.w) ? f1(num(s.w)) + '×' : '') + num(s.r)).join(', ')}` : ''}</div>
       <div class="sets"><span class="h">#</span><span class="h">${e.unit === 'reps' ? 'доп. вес' : 'вес, кг'}</span><span class="h">${ru}</span><span class="h">RIR</span><span></span>`;
@@ -161,7 +161,13 @@ function bind(el) {
     box.querySelector('[data-next]').innerHTML = nextTxt(itemOf(exId), k, a);
     save(l);
     refreshHead(b.closest('.ex'), itemOf(exId), l, s.ok);
-    if (s.ok) startTimer(ex(exId).rest || 120);
+    const it = itemOf(exId);
+    if (s.ok && it && it.ss) {
+      // суперсет: после ведущего — сразу к партнёру; после второго — отдых и обратно к ведущему
+      const partner = [...document.querySelectorAll('.ex')].find((x) => x.dataset.item === it.ss);
+      if (it.ssLead) { if (partner) { setOpen(partner, true); setTimeout(() => partner.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); } }
+      else { startTimer(90); if (partner && !partner.classList.contains('full')) setTimeout(() => partner.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); }
+    } else if (s.ok) startTimer(ex(exId).rest || 120);
   }));
   $$('[data-add]', el).forEach((b) => (b.onclick = () => {
     clearTimeout(tSave);
