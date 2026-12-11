@@ -38,6 +38,30 @@ const SCHEMA = {
   required: ['items'],
 };
 
+// ---- БАДы: фото банки → карточка добавки; список добавок → схема приёма ----
+const WHEN = ['Утро', 'Обед', 'Вечер', 'Перед сном', 'До тренировки', 'После тренировки'];
+const MEAL = ['any', 'before', 'with', 'after'];
+const SUPP_PROMPT = `Ты спортивный нутрициолог. На фото (или в описании) банка/упаковка добавки. Прочитай этикетку и верни:
+n — название по-русски с брендом, d — разовая доза по этикетке (например «2 капсулы (1000 мг EPA+DHA)»),
+w — лучшее время приёма из списка: ${WHEN.join(', ')}; m — связь с едой: any (не важно), before (до еды), with (во время еды), after (после еды);
+tr — 0 каждый день, 1 только в дни тренировок; note — одна короткая фраза, почему так (опирайся на исследования; если доказательств пользы мало — так и скажи).
+Если на фото не добавка — n пустое и объясни в note.`;
+const SUPP_SCHEMA = { type: 'OBJECT', properties: {
+  n: { type: 'STRING' }, d: { type: 'STRING' }, w: { type: 'STRING', enum: WHEN }, m: { type: 'STRING', enum: MEAL }, tr: { type: 'INTEGER' }, note: { type: 'STRING' },
+}, required: ['n', 'd', 'w', 'm', 'tr', 'note'] };
+const PLAN_PROMPT = `Ты спортивный нутрициолог. Атлет-натурал, силовые тренировки (армрестлинг). Распредели его добавки по времени, чтобы они работали эффективнее,
+отдельно для дней тренировок и дней отдыха. Опирайся на исследования (ISSN position stands и т.п.); учитывай совместимость (кальций/железо/цинк разносить,
+жирорастворимые витамины и омега-3 — с едой, кофеин не позже 6 ч до сна, креатин — ежедневно, время не важно; сывороточный протеин — после тренировки, в день отдыха — только чтобы добрать норму белка).
+Для каждой добавки по id верни: w — время в день тренировки (${WHEN.join(', ')}); wr — время в день отдыха (из тех же, кроме До/После тренировки, или пусто, если в отдых не нужна);
+m — связь с едой (any/before/with/after); tr — 0 каждый день, 1 только тренировки, 2 только отдых, 3 тренировки + в отдых, если не добран белок; why — одна короткая фраза почему.
+comment — общие замечания (конфликты, сомнительные добавки), коротко.`;
+const PLAN_SCHEMA = { type: 'OBJECT', properties: {
+  plan: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+    id: { type: 'STRING' }, w: { type: 'STRING', enum: WHEN }, wr: { type: 'STRING' }, m: { type: 'STRING', enum: MEAL }, tr: { type: 'INTEGER' }, why: { type: 'STRING' },
+  }, required: ['id', 'w', 'm', 'tr', 'why'] } },
+  comment: { type: 'STRING' },
+}, required: ['plan'] };
+
 const clamp = (v: unknown, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 10) / 10)) : 0; };
 
 Deno.serve(async (req) => {
@@ -53,9 +77,11 @@ Deno.serve(async (req) => {
     if (!GKEY) return json({ error: 'nokey', msg: 'На сервере не задан GEMINI_API_KEY.' }, 503);
 
     const body = await req.json().catch(() => ({}));
+    const mode = ['food', 'supp', 'plan'].includes(body.mode) ? body.mode : 'food';
     const text = String(body.text || '').slice(0, 1000).trim();
     const img = typeof body.image === 'string' ? body.image : '';
-    if (!text && !img) return json({ error: 'empty', msg: 'Опиши еду или приложи фото.' }, 400);
+    const supps = mode === 'plan' && Array.isArray(body.supps) ? body.supps.slice(0, 30).map((x: any) => ({ id: String(x.id || '').slice(0, 40), n: String(x.n || '').slice(0, 80), d: String(x.d || '').slice(0, 60) })).filter((x: any) => x.id && x.n) : [];
+    if (mode === 'plan' ? !supps.length : !text && !img) return json({ error: 'empty', msg: mode === 'plan' ? 'Список добавок пуст.' : 'Опиши или приложи фото.' }, 400);
     if (img && (img.length > 2_000_000 || !/^[A-Za-z0-9+/=]+$/.test(img))) return json({ error: 'image', msg: 'Фото слишком большое или повреждено.' }, 400);
 
     // суточный лимит
@@ -66,9 +92,13 @@ Deno.serve(async (req) => {
     if (used >= DAY_LIMIT) return json({ error: 'limit', msg: `Лимит ${DAY_LIMIT} запросов в сутки исчерпан.` }, 429);
     await db.from('docs').upsert({ user_id: uid, key: 'ai-use', data: { d: today, n: used + 1 } }, { onConflict: 'user_id,key' });
 
-    const parts: unknown[] = [{ text: PROMPT + (text ? `\n\nОписание: ${text}` : '\n\nОписания нет, оцени по фото.') }];
-    if (img) parts.push({ inline_data: { mime_type: 'image/jpeg', data: img } });
-    const payload = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA } });
+    const prompt = mode === 'supp' ? SUPP_PROMPT + (text ? `\n\nОписание: ${text}` : '')
+      : mode === 'plan' ? PLAN_PROMPT + `\n\nДобавки (JSON): ${JSON.stringify(supps)}` + (text ? `\n\nКонтекст: ${text}` : '')
+      : PROMPT + (text ? `\n\nОписание: ${text}` : '\n\nОписания нет, оцени по фото.');
+    const parts: unknown[] = [{ text: prompt }];
+    if (img && mode !== 'plan') parts.push({ inline_data: { mime_type: 'image/jpeg', data: img } });
+    const schema = mode === 'supp' ? SUPP_SCHEMA : mode === 'plan' ? PLAN_SCHEMA : SCHEMA;
+    const payload = JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: schema } });
     const call = async (model: string, ms: number) => {
       const ac = new AbortController();
       const t = setTimeout(() => ac.abort(), ms);
@@ -90,6 +120,17 @@ Deno.serve(async (req) => {
     const j = res.j;
     if (!res.ok) return json({ error: 'gemini', status: res.status, msg: res.status === 503 || res.status === 429 ? 'Нейросеть Google сейчас перегружена — попробуй через минуту.' : (j?.error?.message || 'Нейросеть не ответила.') }, 502);
     const out = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+    const str = (v: unknown, n: number) => String(v ?? '').slice(0, n);
+    const oneOf = (v: unknown, list: string[], def: string) => (list.includes(String(v)) ? String(v) : def);
+    const trv = (v: unknown, max: number) => { const n = Math.round(Number(v)); return n >= 0 && n <= max ? n : 0; };
+    if (mode === 'supp') return json({ n: str(out.n, 80), d: str(out.d, 60), w: oneOf(out.w, WHEN, 'Утро'), m: oneOf(out.m, MEAL, 'any'), tr: trv(out.tr, 1), note: str(out.note, 200), model: res.model });
+    if (mode === 'plan') {
+      const ids = new Set(supps.map((x: any) => x.id));
+      const plan = (Array.isArray(out.plan) ? out.plan : []).filter((x: any) => ids.has(String(x.id))).map((x: any) => ({
+        id: String(x.id), w: oneOf(x.w, WHEN, 'Утро'), wr: oneOf(x.wr, WHEN.slice(0, 4), ''), m: oneOf(x.m, MEAL, 'any'), tr: trv(x.tr, 3), why: str(x.why, 200),
+      }));
+      return json({ plan, comment: str(out.comment, 400), model: res.model });
+    }
     const items = (Array.isArray(out.items) ? out.items : []).slice(0, 20).map((i: any) => ({
       n: String(i.n || 'Блюдо').slice(0, 80), g: clamp(i.g, 0, 3000), kcal: clamp(i.kcal, 0, 950), p: clamp(i.p, 0, 100), f: clamp(i.f, 0, 100), c: clamp(i.c, 0, 100), note: String(i.note || '').slice(0, 200),
     }));

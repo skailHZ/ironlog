@@ -44,6 +44,7 @@ export function put(k, d) {
   mem.set(k, { d, t: Date.now(), dirty: true });
   saveLocal(k);
   schedulePush();
+  emit('put');
 }
 export function del(k) { put(k, null); }
 
@@ -131,6 +132,13 @@ export const signOut = async () => {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith(pre)) localStorage.removeItem(k); } catch (e) {}
   await sb.auth.signOut();
 };
+// Восстановление из копии: записывает все ключи (поверх текущих), остальные не трогает
+export function importAll(obj) {
+  let n = 0;
+  for (const [k, d] of Object.entries(obj || {})) { if (typeof k === 'string' && k && !k.startsWith('__') && d != null) { put(k, d); n++; } }
+  emit('pull');
+  return n;
+}
 export function exportAll() {
   const out = {};
   for (const [k, v] of mem) if (v.d != null) out[k] = v.d;

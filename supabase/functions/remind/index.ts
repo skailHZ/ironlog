@@ -95,7 +95,7 @@ function due(d: Docs, now: { date: string; dow: number; min: number }) {
   if (n.supps.on) {
     const list = (d.supps && d.supps.list) || [];
     const chk = d['s-' + now.date] || {};
-    for (const s of list) if (s.time && isTime(s.time) && !chk[s.id] && (!s.tr || blk)) out.push({ id: 'supp-' + s.id, title: 'БАДы', body: `${s.n}${s.d && s.d !== '@caf' ? ' — ' + s.d : ''}`, view: 'supps' });
+    for (const s of list) if (s.time && isTime(s.time) && !chk[s.id] && (s.tr === 2 ? !blk : s.tr === 1 || s.tr === 3 ? !!blk : true)) out.push({ id: 'supp-' + s.id, title: 'БАДы', body: `${s.n}${s.d && s.d !== '@caf' ? ' — ' + s.d : ''}`, view: 'supps' });
   }
   return out;
 }

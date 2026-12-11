@@ -1,7 +1,7 @@
 import { get, getCopy, put, keys } from '../store.js';
-import { $, $$, esc, openModal, closeModal, toast } from '../ui.js';
+import { $, $$, esc, openModal, closeModal, toast, hint } from '../ui.js';
 import { today, addD, fmtD, num, f1, targets, settings, trendTxt } from '../calc.js';
-import { FOODS0 } from '../lib.js';
+import { FOODS0, ACT } from '../lib.js';
 import { go } from '../main.js';
 import { sb } from '../store.js';
 
@@ -33,21 +33,21 @@ export function vFood(el) {
   const tot = f.items.reduce((a, i) => ({ k: a.k + num(i.k), p: a.p + num(i.p), f: a.f + num(i.f), c: a.c + num(i.c) }), { k: 0, p: 0, f: 0, c: 0 });
   const bar = (v, m) => `<div class="bar"><i style="width:${Math.min(100, (v / m) * 100)}%;${v > m * 1.05 ? 'background:var(--blue)' : ''}"></i></div>`;
   el.innerHTML = `<div class="hero"><div class="row sb"><button data-d="-1" aria-label="Предыдущий день">‹</button><span>${fmtD(day)}</span><button data-d="1" aria-label="Следующий день">›</button></div>
-    <span class="tag">${{ gain: 'Набор массы', keep: 'Поддержание', cut: 'Сушка' }[s.goal]}</span>
+    <span class="tag">${{ gain: 'Набор массы', keep: 'Поддержание', cut: 'Сушка' }[s.goal]}</span>${hint(`<p>Основной обмен (Миффлин–Сан Жеор): <b>${Math.round(t.bmr)}</b> ккал × образ жизни ${s.act} = <b>${Math.round(t.tdee)}</b>.${s.goal === 'keep' ? '' : ` ${s.goal === 'gain' ? 'Профицит' : 'Дефицит'} ${Math.abs(Math.round(t.adj))} ккал ≈ ${s.goal === 'gain' ? '+' : '−'}${f1((s.rate / 100) * s.w)} кг/нед.`}</p>
+      <p>Белок ${s.goal === 'cut' ? 2.2 : 1.8} г/кг, жиры 25% калорий, остальное — углеводы.</p>
+      <label class="small" style="display:block;margin:8px 0">Образ жизни<select id="actSel">${ACT.map(([v, n]) => `<option value="${v}"${+s.act === v ? ' selected' : ''}>${n}</option>`).join('')}${ACT.some(([v]) => v === +s.act) ? '' : `<option value="${s.act}" selected>свой ×${s.act}</option>`}</select></label>
+      <p>${trendTxt()}</p><p><button class="sm" id="prof" type="button">Рост, вес, цель и темп</button></p>
+      <p class="ref">Mifflin et al. AJCN 1990 · Morton et al. BJSM 2018 · Iraki et al. Sports 2019 · Helms et al. JISSN 2014. Продукты — Open Food Facts (ODbL).</p>`, 'Как считается норма')}
     <h1>${Math.round(tot.k)} <span style="font-size:.5em;color:#a4a4ae">из ${t.kcal} ккал</span></h1>${bar(tot.k, t.kcal)}
     <div class="macro"><div><b>${Math.round(tot.p)}</b>белок / ${t.pr} г</div><div><b>${Math.round(tot.f)}</b>жиры / ${t.fat} г</div><div><b>${Math.round(tot.c)}</b>углев. / ${t.carb} г</div><div><b>${Math.max(0, t.kcal - Math.round(tot.k))}</b>осталось</div></div></div>
   <div class="band">
     <div class="row"><button class="pri" id="search">Найти продукт</button><button id="scan">Штрихкод</button><button id="photo">Фото этикетки</button><button id="manual">Вручную</button></div>
     <button id="ai" style="width:100%;margin-top:8px">ИИ: опиши блюдо или сфотографируй тарелку</button>
-    <div class="card"><h3>Съедено</h3><ul class="list">${f.items.map((i, n) => `<li><div><b>${esc(i.n)}</b> ${i.g ? `<span class="muted">${f1(i.g)} г</span>` : ''}<div class="small muted">${Math.round(num(i.k))} ккал · Б ${f1(num(i.p))} · Ж ${f1(num(i.f))} · У ${f1(num(i.c))}</div></div><button class="x" data-del="${n}" aria-label="Удалить">✕</button></li>`).join('') || '<li class="muted">Пока пусто.</li>'}</ul></div>
+    <div class="card"><h3>Съедено</h3><ul class="list">${f.items.map((i, n) => `<li><div data-edit="${n}" role="button" tabindex="0" style="flex:1;cursor:pointer"><b>${esc(i.n)}</b>${i.ai ? ' <span class="small muted">· ИИ</span>' : ''} ${i.g ? `<span class="muted">${f1(i.g)} г</span>` : ''}<div class="small muted">${Math.round(num(i.k))} ккал · Б ${f1(num(i.p))} · Ж ${f1(num(i.f))} · У ${f1(num(i.c))}</div></div><button class="x" data-del="${n}" aria-label="Удалить">✕</button></li>`).join('') || '<li class="muted">Пока пусто.</li>'}</ul></div>
     ${recentCard()}
-    <div class="card"><h3>Как считается норма</h3>
-      <p class="small">Основной обмен по Миффлину–Сан Жеору: <b>${Math.round(t.bmr)}</b> ккал × активность ${s.act} = <b>${Math.round(t.tdee)}</b>. ${s.goal === 'keep' ? '' : `${s.goal === 'gain' ? 'Профицит' : 'Дефицит'} ${Math.abs(Math.round(t.adj))} ккал ≈ ${s.goal === 'gain' ? '+' : '−'}${f1((s.rate / 100) * s.w)} кг/нед.`} Белок ${s.goal === 'cut' ? 2.2 : 1.8} г/кг, жиры 25% калорий, остальное — углеводы.</p>
-      <p class="ref">Mifflin et al. AJCN 1990 · Morton et al. BJSM 2018 · Iraki et al. Sports 2019 · Helms et al. JISSN 2014</p>
-      <p class="small muted">${trendTxt()}</p><button id="prof">Рост, вес и цель</button></div>
-    <p class="small muted">Данные о продуктах — Open Food Facts (открытая база, ODbL). Сверяй с этикеткой.</p>
   </div>`;
   $$('[data-d]', el).forEach((b) => (b.onclick = () => { day = addD(day, +b.dataset.d); vFood(el); }));
+  $$('[data-edit]', el).forEach((b) => (b.onclick = () => editItem(+b.dataset.edit, () => vFood(el))));
   $$('[data-del]', el).forEach((b) => (b.onclick = () => { const x = getCopy('f-' + day, { items: [] }); x.items.splice(+b.dataset.del, 1); put('f-' + day, x); vFood(el); }));
   $$('[data-re]', el).forEach((b) => (b.onclick = () => gramsSheet(JSON.parse(b.dataset.re), () => vFood(el))));
   $('#search', el).onclick = () => searchSheet(() => vFood(el));
@@ -56,6 +56,7 @@ export function vFood(el) {
   $('#ai', el).onclick = () => aiSheet(() => vFood(el));
   $('#photo', el).onclick = () => manualSheet(() => vFood(el), { photo: true });
   $('#prof', el).onclick = () => go('profile');
+  $('#actSel', el).onchange = (e) => { put('settings', { ...getCopy('settings', {}), act: +e.target.value }); toast('Норма пересчитана'); vFood(el); };
 }
 
 function addItem(it) {
@@ -82,7 +83,7 @@ function recentCard() {
   for (const c of myFoods()) if (!seen.has(c.n)) seen.set(c.n, c);
   const list = [...seen.values()].slice(0, 14);
   if (!list.length) return '';
-  return `<div class="card"><h3>Недавние и мои продукты</h3><p class="small muted" style="margin:4px 0 0">Нажми — останется указать граммы.</p><div class="chips">${list.map((i) => `<button class="sm" data-re="${esc(JSON.stringify({ n: i.n, per: i.per }))}">${esc(i.n)}</button>`).join('')}</div></div>`;
+  return `<div class="card"><h3>Недавние и мои продукты</h3><div class="chips">${list.map((i) => `<button class="sm" data-re="${esc(JSON.stringify({ n: i.n, per: i.per }))}">${esc(i.n)}</button>`).join('')}</div></div>`;
 }
 
 const fromOff = (p) => {
@@ -183,13 +184,13 @@ let stream = null, scanning = false;
 function stopCam() { scanning = false; if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
 const validEan = (c) => /^\d{8}$|^\d{12,13}$/.test(c);
-function scanSheet(done) {
+export function scanSheet(done, onCode = (c) => byCode(c, done)) {
   const can = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   openModal(`<h2>Штрихкод</h2>${can ? `<div style="position:relative"><video id="cam" playsinline muted></video>
       <div style="position:absolute;left:10%;right:10%;top:35%;bottom:35%;border:3px solid var(--red);border-radius:10px;pointer-events:none"></div></div>
       <p class="small muted" id="cst">Запускаю камеру…</p>` : '<p class="small muted">Камера недоступна — введи цифры штрихкода.</p>'}
     <form id="cf" class="row"><input id="cc" inputmode="numeric" placeholder="цифры под штрихкодом" aria-label="Цифры штрихкода"><button class="pri" type="submit">Найти</button></form>`, async () => {
-    $('#cf').onsubmit = (e) => { e.preventDefault(); stopCam(); const c = $('#cc').value.replace(/\D/g, ''); if (c) byCode(c, done); };
+    $('#cf').onsubmit = (e) => { e.preventDefault(); stopCam(); const c = $('#cc').value.replace(/\D/g, ''); if (c) onCode(c); };
     if (!can) return;
     const st = (t) => { const x = $('#cst'); if (x) x.textContent = t; };
     try {
@@ -224,7 +225,7 @@ function scanSheet(done) {
                 stopCam();
                 try { navigator.vibrate && navigator.vibrate(80); } catch (e) {}
                 st('Найден: ' + code + '. Ищу продукт…');
-                return byCode(code, done);
+                return onCode(code);
               }
             }
           } catch (e) { /* кадр не распознан */ }
@@ -327,7 +328,7 @@ function manualSheet(done, { name = '', code = '', why = '', photo = false } = {
 // ---- ИИ: оценка блюда по описанию и/или фото (Gemini через серверную функцию food-ai) ----
 const AI_FN = 'https://zyagwphebikuntpratlt.supabase.co/functions/v1/food-ai';
 const DEMO_AI = import.meta.env.DEV && new URLSearchParams(location.search).has('demo');
-async function photoB64(file) {
+export async function photoB64(file) {
   const bmp = await createImageBitmap(file);
   const k = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
@@ -335,13 +336,14 @@ async function photoB64(file) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.8).split(',')[1];
 }
-async function askAi(text, image) {
+export async function askAi(text, image, mode = 'food', extra = {}) {
+  if (DEMO_AI && mode !== 'food') { await new Promise((r) => setTimeout(r, 400)); return mode === 'supp' ? { n: 'Омега-3 (демо)', d: '2 капсулы', w: 'Обед', m: 'with', note: 'демо-ответ' } : { plan: (extra.supps || []).map((x) => ({ id: x.id, w: 'Утро', m: 'with', tr: x.tr || 0, why: 'демо-ответ' })), comment: 'демо' }; }
   if (DEMO_AI) { await new Promise((r) => setTimeout(r, 400)); return { items: [{ n: 'Шашлык свиной (шея)', g: 200, kcal: 290, p: 19, f: 24, c: 0, note: 'демо-ответ: 5 кусков по ~40 г' }, { n: 'Лук маринованный', g: 30, kcal: 40, p: 1, f: 0, c: 9, note: 'демо-ответ' }], comment: '' }; }
   const { data } = await sb.auth.getSession();
   if (!data.session) throw new Error('Нужно войти в аккаунт.');
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 65000);
   try {
-    const r = await fetch(AI_FN, { method: 'POST', signal: ac.signal, headers: { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, image }) });
+    const r = await fetch(AI_FN, { method: 'POST', signal: ac.signal, headers: { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, image, mode, ...extra }) });
     const j = await r.json().catch(() => ({}));
     if (r.status === 404) throw new Error('Серверная функция food-ai ещё не развёрнута в Supabase.');
     if (!r.ok) throw new Error(j.msg || 'Ошибка ' + r.status);
@@ -351,12 +353,12 @@ async function askAi(text, image) {
 }
 function aiSheet(done) {
   let image = '';
-  openModal(`<h2>ИИ-оценка еды</h2><p class="small muted">Опиши, что и сколько съел: «шашлык свиной, 5 кусков, лаваш, томатный соус». Можно приложить фото тарелки. Оценка приблизительная — проверь граммы.</p>
+  openModal(`<h2>ИИ-оценка еды${hint('<p>Опиши, что и сколько съел, можно с фото тарелки. Оценка приблизительная — проверь граммы.</p><p>Запрос и фото уходят в Google Gemini через наш сервер. На бесплатном тарифе Google может использовать их для улучшения своих моделей.</p>')}</h2>
     <form id="af"><textarea id="at" rows="3" style="width:100%;margin-top:8px" placeholder="шашлык свиной, 5 кусков" aria-label="Описание еды"></textarea>
     <div class="row" style="margin-top:8px"><label class="sm" style="flex:1"><input type="file" id="aph" accept="image/*" capture="environment" hidden><span class="btnlike">📷 Фото тарелки</span></label><span id="apn" class="small muted"></span></div>
     <button class="pri" type="submit" id="ago" style="width:100%;margin-top:10px">Посчитать</button></form>
     <p id="amsg" class="small" style="min-height:1.2em"></p><div id="ares"></div>
-    <p class="small muted" style="margin-top:10px">Запрос и фото уходят в Google Gemini через наш сервер. На бесплатном тарифе Google может использовать их для улучшения своих моделей.</p>`, () => {
+    `, () => {
     $('#aph').onchange = async (e) => {
       const f = e.target.files && e.target.files[0]; e.target.value = '';
       if (!f) return;
@@ -396,4 +398,39 @@ function showAi(items, done) {
     if (!n) return toast('Ничего не выбрано');
     closeModal(); toast('Добавлено: ' + n); done();
   };
+}
+
+// Правка записи дневника: название, граммы и КБЖУ (на 100 г, если известны, иначе на порцию)
+function editItem(idx, done) {
+  const x = getCopy('f-' + day, { items: [] });
+  const it = x.items[idx];
+  if (!it) return;
+  const has100 = Array.isArray(it.per) && it.per.length >= 4;
+  const v = has100 ? it.per : [it.k, it.p, it.f, it.c];
+  const fmt = (n) => String(Math.round(num(n) * 10) / 10).replace('.', ',');
+  openModal(`<h2>Изменить запись</h2>
+    <form id="ef2"><label style="margin-top:8px">Название<input name="n" required value="${esc(it.n)}"></label>
+    <label style="margin-top:8px">Граммы<input name="g" inputmode="decimal" value="${it.g ? fmt(it.g) : ''}" ${has100 ? 'required' : ''}></label>
+    <p class="small muted" style="margin:12px 0 4px">${has100 ? 'КБЖУ на 100 г' : 'КБЖУ на всю порцию'}</p>
+    <div class="grid2"><label>Калории, ккал<input name="k" inputmode="decimal" required value="${fmt(v[0])}"></label><label>Белки, г<input name="p" inputmode="decimal" value="${fmt(v[1])}"></label>
+      <label>Жиры, г<input name="f" inputmode="decimal" value="${fmt(v[2])}"></label><label>Углеводы, г<input name="c" inputmode="decimal" value="${fmt(v[3])}"></label></div>
+    <p id="ep" class="small" style="min-height:1.5em"></p>
+    <div class="row" style="margin-top:8px"><button class="pri" type="submit" style="flex:1">Сохранить</button><button type="button" id="edl">Удалить</button></div></form>`, () => {
+    const F = $('#ef2');
+    const calc = () => {
+      const vv = ['k', 'p', 'f', 'c'].map((k) => num(F[k].value)), g = num(F.g.value);
+      return has100 ? { per: vv, g, t: vv.map((a) => (a * g) / 100) } : { per: null, g, t: vv };
+    };
+    const upd = () => { const r = calc(); $('#ep').textContent = r.t[0] ? `Итого: ${Math.round(r.t[0])} ккал · Б ${f1(r.t[1])} · Ж ${f1(r.t[2])} · У ${f1(r.t[3])}` : ''; };
+    F.addEventListener('input', upd); upd();
+    F.onsubmit = (e) => {
+      e.preventDefault();
+      const r = calc();
+      if (!F.n.value.trim() || !r.t[0] || (has100 && !r.g)) return toast('Проверь граммы и калории');
+      const y = getCopy('f-' + day, { items: [] });
+      y.items[idx] = { ...y.items[idx], n: F.n.value.trim(), g: r.g || null, ...(r.per ? { per: r.per } : {}), k: r.t[0], p: r.t[1], f: r.t[2], c: r.t[3] };
+      put('f-' + day, y); closeModal(); toast('Сохранено'); done();
+    };
+    $('#edl').onclick = () => { const y = getCopy('f-' + day, { items: [] }); y.items.splice(idx, 1); put('f-' + day, y); closeModal(); done(); };
+  });
 }

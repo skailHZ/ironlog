@@ -71,3 +71,6 @@ export function toast(msg) {
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2600);
 }
+
+// Пояснение по кнопке «?» — раскрывается на месте, не загромождая экран
+export const hint = (html, label = 'Пояснение') => `<details class="hint"><summary aria-label="${label}">?</summary><div class="hintbox">${html}</div></details>`;

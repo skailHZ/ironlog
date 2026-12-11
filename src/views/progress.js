@@ -1,5 +1,5 @@
 import { get, getCopy, put, keys } from '../store.js';
-import { $, $$, esc, drawLine } from '../ui.js';
+import { $, $$, esc, drawLine, hint } from '../ui.js';
 import { today, addD, fmtD, num, f1, ex, e1rm, est1rm, bwList, SIDE_N } from '../calc.js';
 
 let sel = null;
@@ -12,7 +12,7 @@ export function vProgress(el) {
   if (!sel || !seen.has(sel)) sel = list[0] || null;
   const label = (k) => { const [id, side] = k.split('|'); return ex(id).n.split(' (')[0] + (side ? ` · ${SIDE_N[side]}` : ''); };
 
-  let h = `<div class="hero"><h1>Прогресс</h1><p>Оценка максимума по формуле Эпли, рабочие веса и объём по каждому упражнению.</p></div><div class="band">`;
+  let h = `<div class="hero"><h1>Прогресс${hint('<p>Оценка максимума по формуле Эпли, рабочие веса и объём по каждому упражнению.</p>')}</h1></div><div class="band">`;
   if (!list.length) h += `<div class="card empty">Пока нет записанных тренировок.</div>`;
   else {
     const rows = logs.map((k) => {

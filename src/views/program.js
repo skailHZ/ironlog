@@ -1,5 +1,5 @@
 import { get, getCopy, put } from '../store.js';
-import { $, $$, esc, uid, openModal, closeModal, toast } from '../ui.js';
+import { $, $$, esc, uid, openModal, closeModal, toast, hint as tip } from '../ui.js';
 import { today, addD, fmtD, DOW, settings, programs, activeProgram, blocksFor, plannedBlock, isDeload, exAll, ex, num, cleanPrograms } from '../calc.js';
 import { TEMPLATES, STYLES, ARMS, SCIENCE, CATS, MUSCLES } from '../lib.js';
 import { exSheet } from './exsheet.js';
@@ -36,11 +36,11 @@ export function vProgram(el) {
       ${p.sched === 'fixed' ? `<div class="grid2" style="margin-top:8px">${p.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => `<label>${DOW[d]}<select data-fix="${d}"><option value="">—</option>${main.map((b) => `<option value="${esc(b.id)}"${p.fixed[d] === b.id ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
       <p class="small muted">${hint(p)}</p>
     </div>
-    ${p.sched === 'rotate' ? `<div class="card"><h3>Старт программы</h3><p class="small muted">С какого дня и с какой тренировки начать. Дальше — по кругу. Разгрузочная неделя считается от даты старта.</p>
+    ${p.sched === 'rotate' ? `<div class="card"><h3>Старт программы${tip('<p>С какого дня и с какой тренировки начать. Дальше — по кругу. Разгрузочная неделя считается от даты старта.</p>')}</h3>
       <div class="grid2" style="margin-top:8px"><label>Начать с<input type="date" id="stDate" value="${esc(p.start)}"></label>
         <label>Первая тренировка<select id="stBlock">${main.map((b, i) => `<option value="${i}"${i === startIdx ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label></div>
       <button class="pri" id="stApply" style="width:100%;margin-top:10px">Применить</button></div>` : ''}
-    <div class="card"><h3>Ближайшие 2 недели</h3><p class="small muted">Можно поменять тренировку любого дня или перенести её на день отдыха. При ротации по кругу следующая тренировка идёт за той, что стоит перед ней.</p>
+    <div class="card"><h3>Ближайшие 2 недели${tip(`<p>Можно поменять тренировку любого дня или перенести её на день отдыха. При ротации по кругу следующая тренировка идёт за той, что стоит перед ней.</p>`)}</h3>
       <ul class="list">${days14.map((d) => { const b = blocksFor(d); const ov = (p.over || {})[d] !== undefined || !!(get('w-' + d) || {}).block;
         return `<li><div><b>${d === today() ? 'Сегодня' : fmtD(d)}</b>${isDeload(d) && b ? ' <span class="tag">разгрузка</span>' : ''}${ov ? ' <span class="small muted">· изменено</span>' : ''}</div>
         <select data-over="${d}" aria-label="Тренировка на ${fmtD(d)}" style="width:auto;max-width:55%"><option value="rest"${!b ? ' selected' : ''}>Отдых</option>${main.map((x) => `<option value="${esc(x.id)}"${b && b[0].id === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></li>`; }).join('')}</ul>
@@ -172,8 +172,8 @@ function vNew(el, first) {
   el.innerHTML = `<div class="hero"><h1>${first ? 'Соберём программу' : 'Новая программа'}</h1><p>Выбери шаблон, руку и стиль — всё можно поменять потом: упражнения, подходы, дни.</p></div>
   <div class="band"><div class="card"><div class="grid2">
     <label>Рука<select id="arm">${Object.entries(ARMS).map(([k, v]) => `<option value="${k}"${s.arm === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label>Стиль борьбы<select id="style">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}"${s.style === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div>
-    <p class="small muted">Стиль добавляет подходы в нужные блоки: крюк — бицепс и супинация, верх — пронатор, луч и отведение, бочина — бочина и брусья. «Обе руки» — подходы пишутся отдельно для правой и левой.</p></div>
+    <label>Стиль борьбы${tip(`<p>Стиль добавляет подходы в нужные блоки: крюк — бицепс и супинация, верх — пронатор, луч и отведение, бочина — бочина и брусья. «Обе руки» — подходы пишутся отдельно для правой и левой.</p>`)}<select id="style">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}"${s.style === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div>
+    </div>
     ${TEMPLATES.map((t) => `<div class="card"><h3>${t.n}</h3><p class="small muted" style="margin:6px 0 10px">${t.d}</p><button class="pri" data-t="${t.id}">Выбрать</button></div>`).join('')}
     ${first ? '' : '<button id="cancel">Отмена</button>'}</div>`;
   $$('[data-t]', el).forEach((b) => (b.onclick = () => {

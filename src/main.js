@@ -1,5 +1,6 @@
 import './style.css';
 import * as store from './store.js';
+import './backup.js';
 import { $, $$, esc, closeModal } from './ui.js';
 import { vToday } from './views/today.js';
 import { vProgress } from './views/progress.js';

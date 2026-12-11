@@ -1,5 +1,6 @@
 import { get, getCopy, put } from '../store.js';
-import { $, $$, esc, startTimer } from '../ui.js';
+import { daysSinceFile, downloadJson } from '../backup.js';
+import { $, $$, esc, startTimer, hint } from '../ui.js';
 import { today, addD, fmtD, num, f1, blocksFor, activeProgram, isDeload, setsFor, ex, sides, keyOf, SIDE_N, lastSets, target, nextAfter, cleanPrograms } from '../calc.js';
 import { go } from '../main.js';
 import { exSheet } from './exsheet.js';
@@ -17,15 +18,15 @@ export function vToday(el, opts) {
     const nx = [...Array(14)].map((_, i) => addD(cur, i + 1)).find((d) => blocksFor(d));
     el.innerHTML = `<div class="hero">${head}<h1 style="margin-top:12px">День отдыха</h1>
       <p>${nx ? `Следующая: ${fmtD(nx)} — ${esc(blocksFor(nx)[0].name)}` : 'Выбери дни во вкладке «Программа»'}</p></div>
-      <div class="band"><div class="card"><h3>Всё равно тренируешься?</h3><p class="small muted">Выбери тренировку — она запишется на этот день.</p>
+      <div class="band"><div class="card"><h3>Всё равно тренируешься?</h3>
       <div class="row">${main.map((b) => `<button data-force="${esc(b.id)}">${esc(b.name)}</button>`).join('')}</div></div></div>`;
     bind(el);
     return;
   }
   const dl = isDeload(cur);
   const [main] = blocks;
-  let h = `<div class="hero">${head}<span class="tag">${esc(p.name)}${dl ? ' · разгрузочная неделя' : ''}</span><h1>${esc(main.name)}</h1>
-    <p>${blocks.length > 1 ? 'В конце — ' + blocks.slice(1).map((b) => esc(b.name).toLowerCase()).join(', ') + '. ' : ''}После ✓ запускается таймер отдыха.</p></div><div class="band">`;
+  let h = `<div class="hero">${head}<span class="tag">${esc(p.name)}${dl ? ' · разгрузочная неделя' : ''}</span><h1>${esc(main.name)}${hint('<p>После ✓ запускается таймер отдыха.</p><p>RIR — сколько повторов ещё мог бы сделать. Первый раз подбери вес, с которым делаешь верх диапазона с запасом 2.</p>')}</h1>
+    ${blocks.length > 1 ? `<p>В конце — ${blocks.slice(1).map((b) => esc(b.name).toLowerCase()).join(', ')}.</p>` : ''}</div><div class="band">`;
   if (dl) h += `<div class="banner"><b>Разгрузка (последняя неделя цикла):</b> подходов на ~40% меньше, вес прежний, 3+ повтора в запасе. Это нужно сухожилиям и суставам.</div>`;
   // Какое упражнение раскрыто: выбор пользователя, иначе первое незаконченное
   const all = blocks.flatMap((b) => b.items);
@@ -40,7 +41,8 @@ export function vToday(el, opts) {
   });
   h += `<div class="row" style="margin-top:8px"><button class="sm" data-all="1">Развернуть все</button><button class="sm" data-all="0">Свернуть все</button></div>`;
   if (log.block || Object.keys(log.ex || {}).length) h += `<div class="row" style="margin-top:8px"><button data-change>Сменить тренировку дня</button></div>`;
-  h += `<p class="small muted">RIR — сколько повторов ещё мог бы сделать. Первый раз — подбери вес, с которым делаешь верх диапазона с запасом 2.</p></div>`;
+  { const fd = daysSinceFile(); if (fd == null || fd >= 7) h += `<p class="small muted" style="text-align:center">${fd == null ? 'Файл резервной копии ещё не скачивался' : `Резервный файл скачан ${fd} дн. назад`} · <button class="sm" id="bkp">Скачать</button></p>`; }
+  h += `</div>`;
   el.innerHTML = h;
   bind(el);
 }
@@ -119,6 +121,8 @@ function curLog() {
 function save(l) { put('w-' + cur, l); }
 
 function bind(el) {
+  const bk = $('#bkp', el);
+  if (bk) bk.onclick = () => { downloadJson(); bk.closest('p').remove(); };
   $$('[data-d]', el).forEach((b) => (b.onclick = () => { cur = addD(cur, +b.dataset.d); vToday(el, {}); }));
   $$('[data-force]', el).forEach((b) => (b.onclick = () => { const l = curLog(); l.block = b.dataset.force; save(l); vToday(el, {}); }));
   const ch = $('[data-change]', el);
