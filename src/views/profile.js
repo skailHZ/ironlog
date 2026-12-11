@@ -1,5 +1,5 @@
 import { getCopy, put, status, signOut } from '../store.js';
-import { $, esc, toast, hint } from '../ui.js';
+import { $, esc, toast, hint, vibOn, setVib } from '../ui.js';
 import { settings, num, f1, bwList, fmtD, trendTxt, today } from '../calc.js';
 import { ACT, ARMS, STYLES } from '../lib.js';
 import { addBw } from './progress.js';
@@ -85,7 +85,8 @@ function notifCard() {
       ${sw('weigh', 'Взвешивание', 'В выбранные дни, если вес ещё не записан.', true)}
       <li style="padding-top:0;border-bottom:0"><div class="days" style="width:100%">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class="sm ${n.weigh.days.includes(d) ? 'on' : ''}" data-wd="${d}" aria-pressed="${n.weigh.days.includes(d)}">${DOWS[d]}</button>`).join('')}</div></li>
       ${sw('food', 'Еда вечером', 'Если до нормы осталось больше 30 г белка или 400 ккал.', true)}
-      ${sw('supps', 'БАДы по времени', 'Во время, указанное у добавки во вкладке «БАДы», если ещё не отмечена.', false)}</ul>
+      ${sw('supps', 'БАДы по времени', 'Во время, указанное у добавки во вкладке «БАДы», если ещё не отмечена.', false)}
+      <li><label class="row" style="flex:1;flex-wrap:nowrap;color:var(--ink)"><input type="checkbox" id="vib" ${vibOn() ? 'checked' : ''} style="width:22px;min-height:22px;flex:none"><span><b>Вибрация таймера</b><span class="small muted" style="display:block">Когда отдых закончился. Только на этом телефоне; переключается и кнопкой 📳 на таймере.</span></span></label></li></ul>
     </div>`;
 }
 function saveNotif(fn) {
@@ -95,6 +96,8 @@ function saveNotif(fn) {
   put('settings', { ...s, notif: n });
 }
 async function bindNotif(el) {
+  const vb = el.querySelector('#vib');
+  if (vb) vb.onchange = () => setVib(vb.checked);
   el.querySelectorAll('[data-n]').forEach((c) => (c.onchange = () => saveNotif((n) => { n[c.dataset.n] = { ...n[c.dataset.n], on: c.checked }; })));
   el.querySelectorAll('[data-nt]').forEach((t) => (t.onchange = () => saveNotif((n) => { n[t.dataset.nt] = { ...n[t.dataset.nt], time: t.value }; })));
   el.querySelectorAll('[data-wd]').forEach((b) => (b.onclick = () => {

@@ -1,6 +1,6 @@
 import { get, getCopy, put, keys } from '../store.js';
 import { $, $$, esc, openModal, closeModal, toast, hint, fab } from '../ui.js';
-import { today, addD, fmtD, num, f1, targets, settings, trendTxt, waterNorm, waterOf, blocksFor } from '../calc.js';
+import { today, addD, fmtD, num, f1, targets, settings, trendTxt, waterNorm, waterParts, waterOf } from '../calc.js';
 import { FOODS0, ACT } from '../lib.js';
 import { go } from '../main.js';
 import { sb } from '../store.js';
@@ -63,13 +63,14 @@ export function vFood(el) {
 
 // Вода: чистая вода кнопками + вода из еды и напитков в списке (молоко, йогурт, суп, чай…)
 function waterCard(f) {
-  const norm = waterNorm(day), fromFood = Math.round(f.items.reduce((a, i) => a + waterOf(i), 0)), pure = num(f.wat), tot = pure + fromFood;
+  const norm = waterNorm(day), wp = waterParts(day), fromFood = Math.round(f.items.reduce((a, i) => a + waterOf(i), 0)), pure = num(f.wat), tot = pure + fromFood;
   const L = (ml) => (Math.round(ml / 100) / 10).toLocaleString('ru-RU');
-  return `<div class="card water"><div class="row sb"><h3 style="margin:0">Вода ${L(tot)} <span class="muted" style="font-weight:400">из ${L(norm)} л</span>${hint(`<p>Норма — <b>${L(norm)} л</b> в сутки: ${settings().sex === 'f' ? '2,0' : '2,5'} л по EFSA${blocksFor(day) ? ' + 0,5 л в день тренировки' : ''}. Сюда входит и вода из еды: молоко, йогурт, суп, фрукты — она считается сама из записей «Съедено» (вес минус белки, жиры, углеводы), сейчас ~${L(fromFood)} л.</p>
+  return `<div class="card water"><div class="row sb"><h3 style="margin:0">Вода ${L(tot)} <span class="muted" style="font-weight:400">из ${L(norm)} л</span>${hint(`<p>Норма — <b>${L(norm)} л</b>: 35 мл × ${f1(wp.w)} кг = ${L(wp.base)} л${wp.tr ? ` + 7,5 мл × ${f1(wp.w)} кг = ${L(wp.tr)} л за тренировку` : ''}. Вес берётся из профиля.</p>
+      <p>35 мл/кг при 70 кг дают 2,45 л — это совпадает с нормой EFSA 2,5 л для мужчин. Добавка в день тренировки — середина рекомендации пить 5–10 мл/кг за 2–4 часа до нагрузки.</p><p> Сюда входит и вода из еды: молоко, йогурт, суп, фрукты — она считается сама из записей «Съедено» (вес минус белки, жиры, углеводы), сейчас ~${L(fromFood)} л.</p>
       <p>Кнопки ниже — чистая вода. Чай, кофе, сок можно добавлять как продукт — тоже засчитаются.</p>
       <p>Сколько уходит на тренировке, точнее всего видно по весам: взвесься до и после — разница почти вся пот.</p>
       <p>Креатин норму не меняет: обзоры не находят, что он обезвоживает или вызывает судороги.</p>
-      <p class="ref">EFSA NDA Panel, EFSA Journal 2010;8(3):1459 · Sawka et al. ACSM position stand, MSSE 2007 (PMID 17277604) · Dalbo et al. BJSM 2008 (PMID 18184753).</p>`, 'Как считается вода')}</h3></div>
+      <p class="ref">EFSA NDA Panel, EFSA Journal 2010;8(3):1459 · Thomas, Erdman, Burke. AND/DC/ACSM position, MSSE 2016 (PMID 26891166) · Sawka et al. ACSM position stand, MSSE 2007 (PMID 17277604) · Dalbo et al. BJSM 2008 (PMID 18184753).</p>`, 'Как считается вода')}</h3></div>
     <div class="bar water"><i style="width:${Math.min(100, (tot / norm) * 100)}%"></i></div>
     <div class="row wbtn"><button class="sm" data-wat="-250" aria-label="Убрать 250 мл воды"${pure ? '' : ' disabled'}>−</button><button class="sm" data-wat="250">+250 мл</button><button class="sm" data-wat="500">+500 мл</button><span class="small muted" style="margin-left:auto">из еды ${L(fromFood)} л</span></div></div>`;
 }

@@ -39,25 +39,29 @@ export function closeModal() {
   $('#mbody').innerHTML = '';
 }
 
-// Таймер отдыха
+// Таймер отдыха. Вибрация — настройка этого телефона (не синхронизируется)
 let tInt = null;
+export const vibOn = () => localStorage.getItem('il:vib') !== '0';
+export const setVib = (on) => localStorage.setItem('il:vib', on ? '1' : '0');
+const vibBtn = () => `<button data-t="vib" aria-label="${vibOn() ? 'Выключить вибрацию' : 'Включить вибрацию'}" aria-pressed="${vibOn()}" title="Вибрация">${vibOn() ? '📳' : '🔕'}</button>`;
 export function startTimer(sec) {
   const el = $('#timer');
   clearInterval(tInt);
   const end = Date.now() + sec * 1000;
   const tick = () => {
     const left = Math.max(0, Math.round((end - Date.now()) / 1000));
-    el.innerHTML = `<span>Отдых ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span><button data-t="+30">+30 с</button><button data-t="stop">✕</button>`;
+    el.innerHTML = `<span>Отдых ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span><button data-t="+30">+30 с</button>${vibBtn()}<button data-t="stop">✕</button>`;
     if (!left) {
       clearInterval(tInt);
-      try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) {}
-      el.innerHTML = '<span>Подход!</span><button data-t="stop">OK</button>';
+      if (vibOn()) try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) {}
+      el.innerHTML = `<span>Подход!</span>${vibBtn()}<button data-t="stop">OK</button>`;
     }
   };
   el.hidden = false;
   el.onclick = (e) => {
     const t = e.target.dataset.t;
     if (t === 'stop') { clearInterval(tInt); el.hidden = true; }
+    if (t === 'vib') { setVib(!vibOn()); e.target.outerHTML = vibBtn(); toast(vibOn() ? 'Вибрация включена' : 'Вибрация выключена'); }
     if (t === '+30') startTimer(Math.max(0, Math.round((end - Date.now()) / 1000)) + 30);
   };
   tick();

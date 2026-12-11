@@ -227,8 +227,11 @@ export function suppBack(s, d) {
   return null;
 }
 
-// ---- Вода: EFSA 2010 — 2,5 л/сут для мужчин (2,0 — для женщин), вместе с водой из еды; +0,5 л в день тренировки ----
-export const waterNorm = (date) => (settings().sex === 'f' ? 2000 : 2500) + (blocksFor(date) ? 500 : 0);
+// ---- Вода по весу тела: 35 мл/кг в сутки вместе с водой из еды (при 70 кг это 2,45 л ≈ 2,5 л EFSA);
+// в день тренировки ещё 7,5 мл/кг — середина рекомендации 5–10 мл/кг перед нагрузкой (AND/DC/ACSM 2016) ----
+export const WATER_KG = 35, WATER_TR_KG = 7.5;
+export const waterParts = (date) => { const w = settings().w; const base = Math.round((w * WATER_KG) / 50) * 50, tr = blocksFor(date) ? Math.round((w * WATER_TR_KG) / 50) * 50 : 0; return { w, base, tr }; };
+export const waterNorm = (date) => { const p = waterParts(date); return p.base + p.tr; };
 // Вода в продукте: масса минус белки, жиры, углеводы и ~1% золы. Напитки (вода, чай) — почти вся масса.
 export const waterOf = (i) => {
   if (i.wat != null) return num(i.wat);
