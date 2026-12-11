@@ -1,5 +1,5 @@
 import { get, getCopy, put, keys } from '../store.js';
-import { $, $$, esc, openModal, closeModal, toast, hint } from '../ui.js';
+import { $, $$, esc, openModal, closeModal, toast, hint, fab } from '../ui.js';
 import { today, addD, fmtD, num, f1, targets, settings, trendTxt } from '../calc.js';
 import { FOODS0, ACT } from '../lib.js';
 import { go } from '../main.js';
@@ -35,28 +35,28 @@ export function vFood(el) {
   el.innerHTML = `<div class="hero"><div class="row sb"><button data-d="-1" aria-label="Предыдущий день">‹</button><span>${fmtD(day)}</span><button data-d="1" aria-label="Следующий день">›</button></div>
     <span class="tag">${{ gain: 'Набор массы', keep: 'Поддержание', cut: 'Сушка' }[s.goal]}</span>${hint(`<p>Основной обмен (Миффлин–Сан Жеор): <b>${Math.round(t.bmr)}</b> ккал × образ жизни ${s.act} = <b>${Math.round(t.tdee)}</b>.${s.goal === 'keep' ? '' : ` ${s.goal === 'gain' ? 'Профицит' : 'Дефицит'} ${Math.abs(Math.round(t.adj))} ккал ≈ ${s.goal === 'gain' ? '+' : '−'}${f1((s.rate / 100) * s.w)} кг/нед.`}</p>
       <p>Белок ${s.goal === 'cut' ? 2.2 : 1.8} г/кг, жиры 25% калорий, остальное — углеводы.</p>
-      <label class="small" style="display:block;margin:8px 0">Образ жизни<select id="actSel">${ACT.map(([v, n]) => `<option value="${v}"${+s.act === v ? ' selected' : ''}>${n}</option>`).join('')}${ACT.some(([v]) => v === +s.act) ? '' : `<option value="${s.act}" selected>свой ×${s.act}</option>`}</select></label>
-      <p>${trendTxt()}</p><p><button class="sm" id="prof" type="button">Рост, вес, цель и темп</button></p>
+      <p>Образ жизни: <b>${(ACT.find(([v]) => v === +s.act) || [0, 'свой ×' + s.act])[1]}</b> — меняется в профиле.</p>
+      <p>${trendTxt()}</p><p><button class="sm" id="prof" type="button">Профиль: рост, вес, образ жизни, цель</button></p>
       <p class="ref">Mifflin et al. AJCN 1990 · Morton et al. BJSM 2018 · Iraki et al. Sports 2019 · Helms et al. JISSN 2014. Продукты — Open Food Facts (ODbL).</p>`, 'Как считается норма')}
     <h1>${Math.round(tot.k)} <span style="font-size:.5em;color:#a4a4ae">из ${t.kcal} ккал</span></h1>${bar(tot.k, t.kcal)}
     <div class="macro"><div><b>${Math.round(tot.p)}</b>белок / ${t.pr} г</div><div><b>${Math.round(tot.f)}</b>жиры / ${t.fat} г</div><div><b>${Math.round(tot.c)}</b>углев. / ${t.carb} г</div><div><b>${Math.max(0, t.kcal - Math.round(tot.k))}</b>осталось</div></div></div>
   <div class="band">
-    <div class="row"><button class="pri" id="search">Найти продукт</button><button id="scan">Штрихкод</button><button id="photo">Фото этикетки</button><button id="manual">Вручную</button></div>
-    <button id="ai" style="width:100%;margin-top:8px">ИИ: опиши блюдо или сфотографируй тарелку</button>
-    <div class="card"><h3>Съедено</h3><ul class="list">${f.items.map((i, n) => `<li><div data-edit="${n}" role="button" tabindex="0" style="flex:1;cursor:pointer"><b>${esc(i.n)}</b>${i.ai ? ' <span class="small muted">· ИИ</span>' : ''} ${i.g ? `<span class="muted">${f1(i.g)} г</span>` : ''}<div class="small muted">${Math.round(num(i.k))} ккал · Б ${f1(num(i.p))} · Ж ${f1(num(i.f))} · У ${f1(num(i.c))}</div></div><button class="x" data-del="${n}" aria-label="Удалить">✕</button></li>`).join('') || '<li class="muted">Пока пусто.</li>'}</ul></div>
+    <div class="card"><h3>Съедено</h3><ul class="list">${f.items.map((i, n) => `<li><div data-edit="${n}" role="button" tabindex="0" style="flex:1;cursor:pointer"><b>${esc(i.n)}</b>${i.ai ? ' <span class="small muted">· ИИ</span>' : ''} ${i.g ? `<span class="muted">${f1(i.g)} г</span>` : ''}<div class="small muted">${Math.round(num(i.k))} ккал · Б ${f1(num(i.p))} · Ж ${f1(num(i.f))} · У ${f1(num(i.c))}</div></div><button class="x" data-del="${n}" aria-label="Удалить">✕</button></li>`).join('') || '<li class="muted">Пока пусто — нажми «+» внизу справа.</li>'}</ul></div>
     ${recentCard()}
   </div>`;
   $$('[data-d]', el).forEach((b) => (b.onclick = () => { day = addD(day, +b.dataset.d); vFood(el); }));
   $$('[data-edit]', el).forEach((b) => (b.onclick = () => editItem(+b.dataset.edit, () => vFood(el))));
   $$('[data-del]', el).forEach((b) => (b.onclick = () => { const x = getCopy('f-' + day, { items: [] }); x.items.splice(+b.dataset.del, 1); put('f-' + day, x); vFood(el); }));
   $$('[data-re]', el).forEach((b) => (b.onclick = () => gramsSheet(JSON.parse(b.dataset.re), () => vFood(el))));
-  $('#search', el).onclick = () => searchSheet(() => vFood(el));
-  $('#scan', el).onclick = () => scanSheet(() => vFood(el));
-  $('#manual', el).onclick = () => manualSheet(() => vFood(el));
-  $('#ai', el).onclick = () => aiSheet(() => vFood(el));
-  $('#photo', el).onclick = () => manualSheet(() => vFood(el), { photo: true });
+  const re = () => vFood(el);
+  fab(el, 'Добавить еду', [
+    ['Найти продукт', () => searchSheet(re)],
+    ['Сканировать штрихкод', () => scanSheet(re)],
+    ['ИИ: опиши блюдо или фото тарелки', () => aiSheet(re)],
+    ['Фото этикетки', () => manualSheet(re, { photo: true })],
+    ['Ввести вручную', () => manualSheet(re)],
+  ]);
   $('#prof', el).onclick = () => go('profile');
-  $('#actSel', el).onchange = (e) => { put('settings', { ...getCopy('settings', {}), act: +e.target.value }); toast('Норма пересчитана'); vFood(el); };
 }
 
 function addItem(it) {

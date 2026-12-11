@@ -1,5 +1,5 @@
 import { get, getCopy, put } from '../store.js';
-import { $, $$, esc, uid, openModal, closeModal, toast, hint } from '../ui.js';
+import { $, $$, esc, uid, openModal, closeModal, toast, hint, fab } from '../ui.js';
 import { today, addD, fmtD, settings, blocksFor, targets, num } from '../calc.js';
 import { SUPP0, WHEN, MEAL, SUPP_DAYS } from '../lib.js';
 import { scanSheet, askAi, photoB64 } from './food.js';
@@ -41,17 +41,17 @@ export function vSupps(el) {
     <h1>БАДы: ${done} из ${todays.length}${hint('<p>Отмечай ✓, что принял. Нажми на добавку, чтобы изменить время, дозу, дни или напоминание.</p><p>Добавки «только тренировки» скрываются в дни отдыха. Протеин в день отдыха появляется, только если едой не добрана норма белка.</p><p>Список по умолчанию — добавки с хорошей доказательной базой. Это не назначение: при болезнях и лекарствах согласуй с врачом.</p>')}</h1></div><div class="band">
     ${WHEN.map((wh) => { const its = todays.filter((s) => slot(s) === wh); return its.length ? `<div class="card"><h3>${wh}</h3><ul class="list">${its.map(row).join('')}</ul></div>` : ''; }).join('')}
     ${hidden.length ? `<p class="small muted">Сегодня не нужно: ${hidden.map((s) => esc(s.n)).join(', ')}</p>` : ''}
-    <div class="row"><button class="pri" id="sNew">+ Добавить</button><button id="sScan">Штрихкод</button><button id="sPhoto">Фото банки</button></div>
-    <button id="sPlan" style="width:100%;margin-top:8px">ИИ: составить схему приёма</button>
   </div>`;
   const re = () => vSupps(el);
   $$('[data-d]', el).forEach((b) => (b.onclick = () => { day = addD(day, +b.dataset.d); re(); }));
   $$('[data-c]', el).forEach((b) => (b.onclick = () => { const c = getCopy('s-' + day, {}); c[b.dataset.c] = !c[b.dataset.c]; put('s-' + day, c); re(); }));
   $$('[data-ed]', el).forEach((b) => (b.onclick = () => suppForm(list.find((s) => s.id === b.dataset.ed), re)));
-  $('#sNew', el).onclick = () => suppForm(null, re);
-  $('#sScan', el).onclick = () => scanSheet(re, (code) => byCode(code, re));
-  $('#sPhoto', el).onclick = () => suppForm(null, re, { photo: true });
-  $('#sPlan', el).onclick = () => planSheet(re);
+  fab(el, 'БАДы', [
+    ['Добавить вручную', () => suppForm(null, re)],
+    ['Сканировать штрихкод банки', () => scanSheet(re, (code) => byCode(code, re))],
+    ['Фото банки (ИИ)', () => suppForm(null, re, { photo: true })],
+    ['ИИ: составить схему приёма', () => planSheet(re)],
+  ]);
 }
 
 // Карточка добавки: создание и правка

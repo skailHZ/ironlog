@@ -74,3 +74,15 @@ export function toast(msg) {
 
 // Пояснение по кнопке «?» — раскрывается на месте, не загромождая экран
 export const hint = (html, label = 'Пояснение') => `<details class="hint"><summary aria-label="${label}">?</summary><div class="hintbox">${html}</div></details>`;
+
+// Круглая кнопка «+» внизу справа: открывает список действий
+export function fab(el, title, actions) {
+  const b = document.createElement('button');
+  b.className = 'fab'; b.type = 'button'; b.setAttribute('aria-label', title); b.textContent = '+';
+  b.onclick = () => openModal(`<h2>${esc(title)}</h2><div class="acts">${actions.map(([t], i) => `<button data-a="${i}">${esc(t)}</button>`).join('')}</div>`, () => {
+    $$('#mbody [data-a]').forEach((x) => (x.onclick = () => { closeModal(); actions[+x.dataset.a][1](); }));
+  });
+  const sp = document.createElement('div'); sp.style.height = '64px'; // чтобы «+» не закрывал последний пункт
+  el.appendChild(sp);
+  el.appendChild(b);
+}
