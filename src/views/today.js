@@ -1,7 +1,8 @@
 import { get, getCopy, put } from '../store.js';
+import { pickEx } from './program.js';
 import { daysSinceFile, downloadJson } from '../backup.js';
-import { $, $$, esc, startTimer, hint, toast } from '../ui.js';
-import { today, addD, fmtD, num, f1, blocksFor, activeProgram, isDeload, setsFor, ex, sides, keyOf, SIDE_N, lastSets, target, nextAfter, cleanPrograms, bestBefore, e1rm } from '../calc.js';
+import { $, $$, esc, startTimer, hint, toast, openModal, closeModal } from '../ui.js';
+import { today, addD, fmtD, num, f1, blocksFor, activeProgram, isDeload, setsFor, ex, sides, keyOf, SIDE_N, lastSets, target, nextAfter, cleanPrograms, bestBefore, e1rm, altWeek } from '../calc.js';
 import { go } from '../main.js';
 import { exSheet } from './exsheet.js';
 
@@ -10,7 +11,7 @@ export function vToday(el, opts) {
   if (opts.date) cur = opts.date;
   cleanPrograms();
   const p = activeProgram();
-  const blocks = blocksFor(cur);
+  const blocks = dayBlocks(cur);
   const log = get('w-' + cur, {});
   const head = `<div class="row sb"><button data-d="-1" aria-label="Предыдущий день">‹</button><span>${cur === today() ? 'Сегодня, ' : ''}${fmtD(cur)}</span><button data-d="1" aria-label="Следующий день">›</button></div>`;
   if (!blocks) {
@@ -39,7 +40,7 @@ export function vToday(el, opts) {
       h += card(item, log, ++no, st != null ? st : item === firstTodo);
     }
   });
-  h += `<div class="row" style="margin-top:8px"><button class="sm" data-all="1">Развернуть все</button><button class="sm" data-all="0">Свернуть все</button></div>`;
+  h += `<div class="row" style="margin-top:8px"><button class="sm" data-addx>+ Упражнение</button><button class="sm" data-all="1">Развернуть все</button><button class="sm" data-all="0">Свернуть все</button></div>`;
   if (log.block || Object.keys(log.ex || {}).length) h += `<div class="row" style="margin-top:8px"><button data-change>Сменить тренировку дня</button></div>`;
   { const fd = daysSinceFile(); if (fd == null || fd >= 7) h += `<p class="small muted" style="text-align:center">${fd == null ? 'Файл резервной копии ещё не скачивался' : `Резервный файл скачан ${fd} дн. назад`} · <button class="sm" id="bkp">Скачать</button></p>`; }
   h += `</div>`;
@@ -72,10 +73,11 @@ function card(item, log, no, open) {
   const ru = e.unit === 'sec' ? 'сек' : 'повт';
   const range = item.mode === 'pct' ? '' : `${item.lo}–${item.hi}${e.unit === 'sec' ? ' с' : ''}`;
   const { pr, sub } = headTxt(item, log);
-  let h = `<div class="card ex${open ? ' open' : ''}${pr.full ? ' full' : ''}" data-item="${esc(item.ex)}">
+  let h = `<div class="card ex${open ? ' open' : ''}${pr.full ? ' full' : ''}" data-item="${esc(item.ex)}" data-no="${no}">
     <div class="exhw"><button class="exh" data-tog aria-expanded="${open}"><span class="num">${pr.full ? '✓' : no}</span><span><b>${esc(e.n)}</b><small data-sub>${esc(sub)}</small></span><span class="chev">▾</span></button><button class="how" data-how="${esc(item.ex)}" aria-label="Как делать: ${esc(e.n)}" title="Как делать">?</button></div>
     <div class="prog"><i style="width:${pr.total ? Math.round((pr.done / pr.total) * 100) : 0}%"></i></div>
-    <div class="exb">${item.alt ? `<p class="small muted" style="margin:8px 0 0">⇄ Через неделю: ${esc(ex(item.alt).n)}</p>` : ''}`;
+    <div class="exb"><div class="row sb" style="margin-top:8px;flex-wrap:nowrap;gap:6px"><span class="small muted">${item.orig ? `сегодня вместо «${esc(ex(item.orig).n)}»` : item.extra != null ? 'добавлено на сегодня' : item.alt ? `⇄ через неделю: ${esc(ex(item.alt).n)}` : ''}</span>
+      <span class="row" style="gap:4px;flex-wrap:nowrap"><button class="x" data-swap aria-label="Заменить упражнение" title="Заменить">⇄</button><button class="x" data-rmx aria-label="Убрать упражнение" title="Убрать">✕</button></span></div>`;
   for (const side of sides(item.ex)) {
     const k = keyOf(item.ex, side);
     const t = target(item, k, cur);
@@ -118,8 +120,76 @@ function prToast(k, exId, s, all) {
   } else if (!w && b.r && n > b.r && other.every((x) => num(x.w) || num(x.r) < n)) toast(`🏆 Рекорд! ${n} ${ex(exId).unit === 'sec' ? 'с' : 'повт.'} (было ${b.r})`);
 }
 
+// Тренировка дня с правками «только сегодня»: sw — замены {план → новое}, rm — убранные, add — добавленные
+function dayBlocks(d) {
+  const b = blocksFor(d);
+  if (!b) return null;
+  const l = get('w-' + d, {});
+  const sw = l.sw || {}, rm = l.rm || [];
+  const out = b.map((bl) => ({ ...bl, items: bl.items.filter((i) => !rm.includes(i.ex)).map((i) => {
+    const x = sw[i.ex] ? { ...i, ex: sw[i.ex], orig: i.ex, alt: undefined, swapped: false } : { ...i };
+    if (x.ss && (sw[x.ss] || rm.includes(x.ss))) { if (rm.includes(x.ss)) { delete x.ss; delete x.ssLead; } else x.ss = sw[x.ss]; }
+    return x;
+  }) }));
+  (l.add || []).forEach((x, n) => out[0].items.push({ ...x, extra: n }));
+  return out;
+}
+// Правка активной программы насовсем (с учётом недели чередования)
+function progEdit(fn) {
+  const doc = getCopy('programs', { list: [] });
+  const p = doc.list.find((x) => x.id === activeProgram().id);
+  if (!p) return;
+  fn(p, altWeek(p, cur));
+  put('programs', doc);
+}
+function scopeAsk(text, today_, forever) {
+  openModal(`<h2>${text}</h2><p class="small muted">Записанные подходы не теряются.</p>
+    <button class="pri" id="sc1" style="width:100%;margin-top:10px">Только сегодня</button><button id="sc2" style="width:100%;margin-top:8px">В программе насовсем</button>`, () => {
+    $('#sc1').onclick = () => { closeModal(); today_(); };
+    $('#sc2').onclick = () => { closeModal(); forever(); };
+  });
+}
+function swapEx(el, item) {
+  const orig = item.orig || item.ex;
+  const re = () => vToday(el, {});
+  const exName = (id) => ex(id).n;
+  if (item.extra != null) {
+    pickEx((nid) => { const l = curLog(); l.add[item.extra] = { ...l.add[item.extra], ex: nid }; save(l); re(); }, 'Заменить на', 'Выбрать');
+    return;
+  }
+  pickEx((nid) => scopeAsk(`«${esc(exName(orig))}» → «${esc(exName(nid))}»`,
+    () => { const l = curLog(); l.sw = { ...(l.sw || {}), [orig]: nid }; if (nid === orig) delete l.sw[orig]; save(l); re(); },
+    () => {
+      progEdit((p, odd) => { for (const b of p.blocks) for (const i of b.items) { if (odd && i.alt) { if (i.alt === orig) i.alt = nid; } else if (i.ex === orig) i.ex = nid; if (i.ss === orig) i.ss = nid; } });
+      const l = curLog(); if (l.sw) { delete l.sw[orig]; save(l); }
+      toast('Программа изменена'); re();
+    }), 'Заменить на', 'Выбрать');
+}
+function removeEx(el, item) {
+  const re = () => vToday(el, {});
+  if (item.extra != null) { const l = curLog(); l.add.splice(item.extra, 1); save(l); return re(); }
+  const orig = item.orig || item.ex;
+  scopeAsk(`Убрать «${esc(ex(item.ex).n)}»?`,
+    () => { const l = curLog(); l.rm = [...new Set([...(l.rm || []), orig])]; save(l); re(); },
+    () => {
+      const bid = (blocksFor(cur) || [])[0]?.id;
+      progEdit((p, odd) => { for (const b of p.blocks) if (b.id === bid || b.fin) b.items = b.items.filter((i) => (odd && i.alt ? i.alt : i.ex) !== orig); });
+      toast('Убрано из программы'); re();
+    });
+}
+function addEx(el) {
+  const re = () => vToday(el, {});
+  pickEx((nid) => scopeAsk(`Добавить «${esc(ex(nid).n)}»`,
+    () => { const l = curLog(); l.add = [...(l.add || []), { ex: nid, sets: 3, lo: 8, hi: 12, mode: 'rir', rir: 2 }]; save(l); re(); },
+    () => {
+      const bid = (blocksFor(cur) || [])[0]?.id;
+      progEdit((p) => { const b = p.blocks.find((x) => x.id === bid); if (b) b.items.push({ ex: nid, sets: 3, lo: 8, hi: 12, mode: 'rir', rir: 2 }); });
+      toast('Добавлено в программу'); re();
+    }));
+}
+
 function itemOf(exId) {
-  const b = blocksFor(cur) || [];
+  const b = dayBlocks(cur) || [];
   for (const bl of b) { const x = bl.items.find((i) => i.ex === exId); if (x) return x; }
   return null;
 }
@@ -140,6 +210,11 @@ function bind(el) {
   const ch = $('[data-change]', el);
   if (ch) ch.onclick = () => vChange(el, activeProgram());
   $$('[data-how]', el).forEach((b) => (b.onclick = () => exSheet(b.dataset.how)));
+  const itemAt = (b) => { const c = b.closest('.ex'); return (dayBlocks(cur) || []).flatMap((x) => x.items)[+c.dataset.no - 1]; };
+  $$('[data-swap]', el).forEach((b) => (b.onclick = () => swapEx(el, itemAt(b))));
+  $$('[data-rmx]', el).forEach((b) => (b.onclick = () => removeEx(el, itemAt(b))));
+  const ax = $('[data-addx]', el);
+  if (ax) ax.onclick = () => addEx(el);
   $$('[data-tog]', el).forEach((b) => (b.onclick = () => {
     const c = b.closest('.ex');
     const o = !c.classList.contains('open');

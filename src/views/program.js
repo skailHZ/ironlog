@@ -26,7 +26,7 @@ export function vProgram(el) {
     <h1 style="margin-top:12px">${esc(p.name)}</h1>
     <p>${ARMS[s.arm]} · стиль: ${STYLES[s.style]}. ${p.sched === 'rotate' ? 'Тренировки идут по кругу по выбранным дням.' : 'Каждому дню недели — своя тренировка.'}</p></div>
   <div class="band">
-    ${needUpd(p) ? `<div class="card" style="border-color:var(--red)"><h3>Обновление программы</h3><p class="small muted" style="margin:6px 0 10px">В шаблон добавлены: бицепс в день «Бочина» (сидя на наклонной скамье ⇄ стоя со штангой через неделю) и чередование пресса в день «Верх» (подъём ног в висе ⇄ на скамье головой вниз). Записи тренировок не меняются.</p><button class="pri" id="progUpd">Добавить в мою программу</button></div>` : ''}
+    ${needUpd(p) ? `<div class="card" style="border-color:var(--red)"><h3>Обновление программы</h3><p class="small muted" style="margin:6px 0 10px">Бицепс в день «Бочина»: сгибания с EZ-грифом стоя ⇄ сидя через неделю. Пресс в день «Верх»: подъём ног в висе ⇄ на скамье головой вниз (если ещё нет). Записи тренировок не меняются.</p><button class="pri" id="progUpd">Добавить в мою программу</button></div>` : ''}
     <div class="card"><h3>Дни тренировок</h3>
       <div class="days" style="margin-top:10px">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button data-day="${d}" class="${p.days.includes(d) ? 'on' : ''}" aria-pressed="${p.days.includes(d)}">${DOW[d]}</button>`).join('')}</div>
       <div class="grid2" style="margin-top:10px">
@@ -65,9 +65,10 @@ function hint(p) {
 
 // Программа из шаблона «Армрестлинг + база, 3 дня», созданная до добавления бицепса и чередования пресса
 function needUpd(p) {
-  if (!/^Армрестлинг \+ база · 3 дня/.test(p.name) || p.upd2) return false;
+  if (!/^Армрестлинг \+ база · 3 дня/.test(p.name)) return false;
   const items = p.blocks.flatMap((b) => b.items);
-  return !items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc') || items.some((i) => i.ex === 'legRaise' && !i.alt);
+  if (!p.upd2 && (!items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc' || i.ex === 'curlStand') || items.some((i) => i.ex === 'legRaise' && !i.alt))) return true;
+  return !p.upd3 && items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc');
 }
 function applyUpd(x) {
   const items = x.blocks.flatMap((b) => b.items);
@@ -82,6 +83,13 @@ function applyUpd(x) {
     }
   }
   x.upd2 = true;
+  // Бицепс: EZ стоя ⇄ EZ сидя вместо наклонной с гантелями
+  for (const b of x.blocks) for (const i of b.items) {
+    if (i.ex === 'curlInc' && i.alt === 'curlStand') { i.ex = 'curlStand'; i.alt = 'curlEzSeat'; }
+    else if (i.ex === 'curlInc') i.ex = 'curlEzSeat';
+    else if (i.alt === 'curlInc') i.alt = 'curlEzSeat';
+  }
+  x.upd3 = true;
 }
 
 function blockCard(b, bi) {
@@ -192,15 +200,15 @@ function vNew(el, first) {
 }
 
 // Выбор упражнения из библиотеки
-function pickEx(cb) {
+export function pickEx(cb, title = 'Добавить упражнение', btn = 'Добавить') {
   const all = exAll();
   const draw = (q = '', cat = '') => {
     const items = Object.entries(all).filter(([, e]) => (!cat || e.cat === cat) && e.n.toLowerCase().includes(q.toLowerCase()));
-    $('#pl').innerHTML = items.map(([id, e]) => `<li><div><b>${esc(e.n)}</b><div class="small muted">${esc(CATS[e.cat] || '')}${e.own ? ' · моё' : ''}</div></div><button class="sm" data-info="${esc(id)}">?</button><button class="sm pri" data-pick="${esc(id)}">Добавить</button></li>`).join('') || '<li class="muted">Ничего не найдено.</li>';
+    $('#pl').innerHTML = items.map(([id, e]) => `<li><div><b>${esc(e.n)}</b><div class="small muted">${esc(CATS[e.cat] || '')}${e.own ? ' · моё' : ''}</div></div><button class="sm" data-info="${esc(id)}">?</button><button class="sm pri" data-pick="${esc(id)}">${esc(btn)}</button></li>`).join('') || '<li class="muted">Ничего не найдено.</li>';
     $$('[data-pick]').forEach((b) => (b.onclick = () => { closeModal(); cb(b.dataset.pick); }));
     $$('#pl [data-info]').forEach((b) => (b.onclick = () => exSheet(b.dataset.info)));
   };
-  openModal(`<h2>Добавить упражнение</h2><div class="grid2" style="margin-top:10px"><input id="pq" placeholder="поиск" aria-label="Поиск"><select id="pc" aria-label="Категория"><option value="">Все</option>${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+  openModal(`<h2>${esc(title)}</h2><div class="grid2" style="margin-top:10px"><input id="pq" placeholder="поиск" aria-label="Поиск"><select id="pc" aria-label="Категория"><option value="">Все</option>${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
     <ul class="list" id="pl"></ul><button id="pnew" style="margin-top:10px">+ Своё упражнение</button>`, () => {
     draw();
     $('#pq').oninput = () => draw($('#pq').value, $('#pc').value);
