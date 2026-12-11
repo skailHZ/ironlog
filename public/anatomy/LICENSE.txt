@@ -1,0 +1,8 @@
+arm.glb — производная модель (вырезка, упрощение, скелет и анимации — IronLog).
+Лицензия: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Источники:
+- "Z-Anatomy — The libre 3D atlas of anatomy" — CC BY-SA 4.0 — https://github.com/Z-Anatomy
+- "BodyParts3D — The Database Center for Life Science" — CC BY-SA 2.1 Japan — https://dbarchive.biosciencedbc.jp/en/bodyparts3d/
+Изменения: оставлены правая рука, плечевой пояс и туловище; сетка упрощена; добавлены скелет для анимации и анимации упражнений.

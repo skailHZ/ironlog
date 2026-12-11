@@ -12,7 +12,8 @@
   "description": "",
   "dependencies": {
     "@supabase/supabase-js": "^2.109.0",
-    "barcode-detector": "^3.2.5"
+    "barcode-detector": "^3.2.5",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "vite": "^5.4.21",

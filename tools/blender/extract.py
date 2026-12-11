@@ -42,13 +42,13 @@ out['tris_before'] = [sum(map(tri, mus)), sum(map(tri, bon))]
 out['muscle_names'] = sorted(o.name for o in mus)
 out['bone_names'] = sorted(o.name for o in bon)
 # ---- упрощение сетки ----
-BUDGET = {'muscle': 130000, 'bone': 60000}
+BUDGET = {'muscle': 75000, 'bone': 25000}
 dg = bpy.context.evaluated_depsgraph_get()
 for kind, objs in (('muscle', mus), ('bone', bon)):
     total = sum(map(tri, objs)); r = min(1.0, BUDGET[kind] / total)
     for o in objs:
         t = tri(o)
-        rr = min(1.0, max(r, 300 / max(t, 1)))  # мелкие объекты не убиваем
+        rr = min(1.0, max(r, 120 / max(t, 1)))  # мелкие объекты не убиваем
         if rr >= 0.98: continue
         m = o.modifiers.new('dec', 'DECIMATE'); m.ratio = rr; m.use_collapse_triangulate = True
     dg.update()

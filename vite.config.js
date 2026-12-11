@@ -25,9 +25,12 @@ export default defineConfig({
       },
       workbox: {
         importScripts: ['push-sw.js'],
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,glb,wasm}'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        globIgnores: ['**/assets/draco_*'],
         navigateFallbackDenylist: [/^\/ironlog\/.*\.json$/],
         runtimeCaching: [
+          
           { urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/, handler: 'CacheFirst', options: { cacheName: 'fonts', expiration: { maxEntries: 20, maxAgeSeconds: 31536000 } } },
         ],
       },
