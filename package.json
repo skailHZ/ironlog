@@ -12,7 +12,9 @@
   "description": "",
   "dependencies": {
     "@supabase/supabase-js": "^2.109.0",
+    "@tesseract.js-data/rus": "^1.0.0",
     "barcode-detector": "^3.2.5",
+    "tesseract.js": "^5.1.1",
     "three": "^0.187.0"
   },
   "devDependencies": {

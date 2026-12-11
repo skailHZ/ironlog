@@ -6,7 +6,24 @@ import { go } from '../main.js';
 
 let day = today();
 const OFF = 'https://world.openfoodfacts.org';
+// Поиск — новый поисковик Open Food Facts (старый cgi/search.pl перестал отвечать)
+const OFF_SEARCH = 'https://search.openfoodfacts.org/search';
 const FIELDS = 'code,product_name,product_name_ru,brands,nutriments';
+// fetch с ограничением по времени, чтобы поиск не висел бесконечно
+async function getJson(url, ms = 10000) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+async function offSearch(q) {
+  const url = (s) => `${OFF_SEARCH}?q=${encodeURIComponent(s)}&page_size=30&fields=${FIELDS}`;
+  let j = await getJson(url(q));
+  const words = q.split(/\s+/).filter((w) => w.length > 1);
+  // ничего не нашлось по всем словам сразу — ищем по любому из слов
+  if (!(j.hits || []).length && words.length > 1) j = await getJson(url(words.join(' OR ')));
+  return (j.hits || []).map(fromOff);
+}
 
 export function vFood(el) {
   const t = targets();
@@ -19,7 +36,7 @@ export function vFood(el) {
     <h1>${Math.round(tot.k)} <span style="font-size:.5em;color:#a4a4ae">из ${t.kcal} ккал</span></h1>${bar(tot.k, t.kcal)}
     <div class="macro"><div><b>${Math.round(tot.p)}</b>белок / ${t.pr} г</div><div><b>${Math.round(tot.f)}</b>жиры / ${t.fat} г</div><div><b>${Math.round(tot.c)}</b>углев. / ${t.carb} г</div><div><b>${Math.max(0, t.kcal - Math.round(tot.k))}</b>осталось</div></div></div>
   <div class="band">
-    <div class="row"><button class="pri" id="search">Найти продукт</button><button id="scan">Штрихкод</button><button id="manual">Вручную</button></div>
+    <div class="row"><button class="pri" id="search">Найти продукт</button><button id="scan">Штрихкод</button><button id="photo">Фото этикетки</button><button id="manual">Вручную</button></div>
     <div class="card"><h3>Съедено</h3><ul class="list">${f.items.map((i, n) => `<li><div><b>${esc(i.n)}</b> ${i.g ? `<span class="muted">${f1(i.g)} г</span>` : ''}<div class="small muted">${Math.round(num(i.k))} ккал · Б ${f1(num(i.p))} · Ж ${f1(num(i.f))} · У ${f1(num(i.c))}</div></div><button class="x" data-del="${n}" aria-label="Удалить">✕</button></li>`).join('') || '<li class="muted">Пока пусто.</li>'}</ul></div>
     ${recentCard()}
     <div class="card"><h3>Как считается норма</h3>
@@ -34,6 +51,7 @@ export function vFood(el) {
   $('#search', el).onclick = () => searchSheet(() => vFood(el));
   $('#scan', el).onclick = () => scanSheet(() => vFood(el));
   $('#manual', el).onclick = () => manualSheet(() => vFood(el));
+  $('#photo', el).onclick = () => manualSheet(() => vFood(el), { photo: true });
   $('#prof', el).onclick = () => go('profile');
 }
 
@@ -67,7 +85,8 @@ function recentCard() {
 const fromOff = (p) => {
   const n = p.nutriments || {};
   const kcal = n['energy-kcal_100g'] ?? (n['energy_100g'] ? n['energy_100g'] / 4.184 : null);
-  return { n: [p.product_name_ru || p.product_name, p.brands].filter(Boolean).join(' · ') || 'Без названия', per: [kcal, n.proteins_100g, n.fat_100g, n.carbohydrates_100g].map((v) => Math.round(num(v) * 10) / 10), code: p.code, ok: kcal != null };
+  const brands = Array.isArray(p.brands) ? p.brands.map((b) => String(b).replace(/^[a-z]{2}:/, '')).join(', ') : p.brands;
+  return { n: [p.product_name_ru || p.product_name, brands].filter(Boolean).join(' · ') || 'Без названия', per: [kcal, n.proteins_100g, n.fat_100g, n.carbohydrates_100g].map((v) => Math.round(num(v) * 10) / 10), code: p.code, ok: kcal != null };
 };
 
 // Сколько грамм съел. code — штрихкод, который надо запомнить за этим продуктом (после ручного выбора)
@@ -114,11 +133,9 @@ function searchSheet(done, q0 = '', code = '') {
       const loc = local(q);
       show(loc, 'Ищу в Open Food Facts…');
       try {
-        const r = await fetch(`${OFF}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&fields=${FIELDS}`);
-        const j = await r.json();
-        const off = (j.products || []).map(fromOff);
-        show([...loc, ...off.filter((x) => x.ok), ...off.filter((x) => !x.ok)], off.length || loc.length ? '' : 'Ничего не нашлось — введи с этикетки.');
-      } catch (err) { show(loc, 'Нет связи с базой продуктов — показаны только мои и базовые.'); }
+        const off = await offSearch(q);
+        show([...loc, ...off.filter((x) => x.ok), ...off.filter((x) => !x.ok)], off.length || loc.length ? '' : 'Ничего не нашлось — введи с этикетки или сфотографируй её.');
+      } catch (err) { show(loc, err.name === 'AbortError' ? 'База продуктов не ответила за 10 секунд — показаны только мои и базовые. Попробуй ещё раз.' : 'Нет связи с базой продуктов — показаны только мои и базовые.'); }
     };
     $('#sf').onsubmit = (e) => { e.preventDefault(); run(); };
     const tm = $('#toManual');
@@ -131,8 +148,9 @@ async function byCode(code, done) {
   const mine = myFoods().find((x) => x.code === code);
   if (mine) return gramsSheet(mine, done);
   try {
-    const r = await fetch(`${OFF}/api/v2/product/${encodeURIComponent(code)}.json?fields=${FIELDS}`);
-    const j = await r.json();
+    let j;
+    try { j = await getJson(`${OFF}/api/v2/product/${encodeURIComponent(code)}.json?fields=${FIELDS}`); }
+    catch (e) { if (String(e.message).includes('404')) j = { status: 0 }; else throw e; }
     if (j.status === 1 && j.product) {
       const f = fromOff(j.product);
       if (f.ok) return gramsSheet(f, done, code);
@@ -147,8 +165,9 @@ async function byCode(code, done) {
 function notFound(code, done, why) {
   openModal(`<h2>Штрихкод ${esc(code)}</h2><p>${esc(why)}</p>
     <p class="small muted">Введи значения с этикетки один раз — продукт запомнится, и в следующий раз найдётся сразу после сканирования.</p>
-    <div style="display:grid;gap:8px;margin-top:12px"><button class="pri" id="nfM">Ввести с этикетки</button><button id="nfS">Найти похожий по названию</button><button id="nfR">Сканировать ещё раз</button></div>`, () => {
+    <div style="display:grid;gap:8px;margin-top:12px"><button class="pri" id="nfP">Сфотографировать этикетку</button><button id="nfM">Ввести с этикетки вручную</button><button id="nfS">Найти похожий по названию</button><button id="nfR">Сканировать ещё раз</button></div>`, () => {
     $('#nfM').onclick = () => manualSheet(done, { code });
+    $('#nfP').onclick = () => manualSheet(done, { code, photo: true });
     $('#nfS').onclick = () => searchSheet(done, '', code);
     $('#nfR').onclick = () => scanSheet(done);
   });
@@ -218,8 +237,10 @@ function scanSheet(done) {
 }
 
 // Ручной ввод с этикетки или своей порции
-function manualSheet(done, { name = '', code = '', why = '' } = {}) {
+function manualSheet(done, { name = '', code = '', why = '', photo = false } = {}) {
   openModal(`<h2>Ввести вручную</h2>${why ? `<p class="small muted">${esc(why)}</p>` : code ? `<p class="small muted">Штрихкод ${esc(code)}</p>` : ''}
+    <label class="ocrbtn"><input type="file" id="mphoto" accept="image/*" capture="environment" hidden><span>Сфотографировать этикетку</span><small>КБЖУ заполнятся сами — проверь цифры</small></label>
+    <p class="small" id="mocr" style="min-height:1.2em;margin:6px 0 0"></p>
     <form id="mf"><label style="margin-top:8px">Название<input name="n" required value="${esc(name)}" placeholder="Творог обезжиренный, Северная долина"></label>
     <p class="small muted" style="margin:12px 0 4px">Значения на этикетке указаны</p>
     <div class="seg" role="radiogroup"><button type="button" class="on" data-mode="100" role="radio" aria-checked="true">на 100 г</button><button type="button" data-mode="portion" role="radio" aria-checked="false">на всю порцию</button></div>
@@ -269,6 +290,33 @@ function manualSheet(done, { name = '', code = '', why = '' } = {}) {
       toast(saved ? 'Добавлено и запомнено' : 'Добавлено');
       done();
     };
+    // ---- фото этикетки → КБЖУ ----
+    const msg = (t, err) => { const x = $('#mocr'); if (x) { x.textContent = t; x.style.color = err ? '#e5534b' : 'var(--ok)'; } };
+    $('#mphoto').onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      msg('Готовлю фото…');
+      try {
+        const { recognize } = await import('../ocr.js');
+        const r = await recognize(file, (t) => msg(t));
+        if (!F.isConnected) return;
+        const got = [];
+        for (const [k, label] of [['k', 'ккал'], ['p', 'белки'], ['f', 'жиры'], ['c', 'углеводы']]) {
+          if (r[k] != null) { F[k].value = String(r[k]).replace('.', ','); F[k].classList.add('filled'); got.push(label); }
+        }
+        // значения на этикетке — на 100 г
+        $$('[data-mode]').forEach((x) => { const on = x.dataset.mode === '100'; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+        mode = '100';
+        upd();
+        if (!got.length) msg('Не удалось найти цифры. Сфотографируй только таблицу «Пищевая ценность» — ровно, крупно, без бликов. Или введи вручную.', true);
+        else msg(`Нашёл: ${got.join(', ')}${r.kCalc ? ' (калории посчитал по БЖУ)' : ''}.${got.length < 4 ? ' Остальное введи сам.' : ''}${r.suspicious ? ' Калории не сходятся с БЖУ — проверь цифры!' : ' Проверь цифры с этикеткой.'}`, r.suspicious || got.length < 4);
+        if (!F.n.value) F.n.focus(); else F.g.focus();
+      } catch (err) {
+        msg('Распознавание не запустилось: ' + (err && err.message ? err.message : 'ошибка') + '. При первом запуске нужен интернет.', true);
+      }
+    };
     upd();
+    if (photo) $('#mphoto').click();
   });
 }

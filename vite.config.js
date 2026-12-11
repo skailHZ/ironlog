@@ -27,9 +27,10 @@ export default defineConfig({
         importScripts: ['push-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,glb,wasm}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-        globIgnores: ['**/assets/draco_*'],
+        globIgnores: ['**/assets/draco_*', '**/ocr/**'],
         navigateFallbackDenylist: [/^\/ironlog\/.*\.json$/],
         runtimeCaching: [
+          { urlPattern: /\/ocr\//, handler: 'CacheFirst', options: { cacheName: 'ocr', expiration: { maxEntries: 10 } } },
           
           { urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/, handler: 'CacheFirst', options: { cacheName: 'fonts', expiration: { maxEntries: 20, maxAgeSeconds: 31536000 } } },
         ],
