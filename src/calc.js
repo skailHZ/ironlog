@@ -250,3 +250,23 @@ export function bestBefore(k, date) {
   }
   return { e, r };
 }
+
+// ---- Кофеин в еде и напитках, мг ----
+// Типичные значения на 100 г/мл (USDA FoodData Central; энергетики — по этикеткам, обычно 30–32 мг/100 мл).
+// Порядок важен: первое совпадение по названию.
+export const CAF_GUESS = [
+  [/эспрессо|espresso|ристретто|ristretto/i, 212],
+  [/энергет|energy|red ?bull|ред ?булл|monster|монстр|adrenaline|адреналин|\bburn\b|берн|flash ?up|флеш|флэш|драйв|drive me|tornado|торнадо|\blit\b|гоу ?гоу/i, 32],
+  [/кофе|coffee|американо|капучино|латте|флэт|флет|раф\b|мокко|cappuccino|latte|americano/i, 40],
+  [/кола|cola|пепси|pepsi/i, 10],
+  [/матча|matcha/i, 30],
+  [/зел[её]н\S* чай|green tea|улун/i, 12],
+  [/(?<!травян\S* )чай|\btea\b/i, 20],
+];
+export const cafPer100 = (n) => { if (/без ?кофеин|декаф|decaf|травян|ройбуш|каркад|цикори/i.test(n || '')) return 0; const m = CAF_GUESS.find(([re]) => re.test(n || '')); return m ? m[1] : 0; };
+// i.caf — задано вручную на порцию; i.cafPer — на 100 г из базы или от ИИ; иначе — оценка по названию
+export const cafOf = (i) => (i.caf != null ? num(i.caf) : (num(i.g) * (i.cafPer != null ? num(i.cafPer) : cafPer100(i.n))) / 100);
+export const cafDay = (date) => Math.round((get('f-' + date, { items: [] }).items || []).reduce((a, i) => a + cafOf(i), 0));
+// Кофеин как добавка: доза 3 мг/кг — нижняя граница эффективной (ISSN, Guest et al. 2021)
+export const isCafSupp = (s) => s.d === '@caf' || /кофеин|caffeine/i.test(s.n || '');
+export const CAF_MAX = 400; // EFSA 2015: до 400 мг в сутки для здоровых взрослых

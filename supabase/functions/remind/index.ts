@@ -95,7 +95,8 @@ function due(d: Docs, now: { date: string; dow: number; min: number }) {
   if (n.supps.on) {
     const list = (d.supps && d.supps.list) || [];
     const chk = d['s-' + now.date] || {};
-    for (const s of list) if (s.time && isTime(s.time) && !chk[s.id] && suppOn(s, now.date) && (s.tr === 2 ? !blk : s.tr === 1 || s.tr === 3 ? !!blk : true)) out.push({ id: 'supp-' + s.id, title: 'БАДы', body: `${s.n}${s.d && s.d !== '@caf' ? ' — ' + s.d : ''}`, view: 'supps' });
+    const items0 = (d['f-' + now.date] && d['f-' + now.date].items) || [];
+    for (const s of list) if (s.time && isTime(s.time) && !chk[s.id] && suppOn(s, now.date) && !(isCafSupp(s) && cafFood(items0, settingsOf(d).w || 105) ) && (s.tr === 2 ? !blk : s.tr === 1 || s.tr === 3 ? !!blk : true)) out.push({ id: 'supp-' + s.id, title: 'БАДы', body: `${s.n}${s.d && s.d !== '@caf' ? ' — ' + s.d : ''}`, view: 'supps' });
   }
   return out;
 }
@@ -174,4 +175,21 @@ function suppOn(s: any, d: string): boolean {
     if (k >= c.on) return false;
   }
   return true;
+}
+
+// Кофеин из напитков за день (как в приложении, src/calc.js cafOf): если набрано ≥ 3 мг/кг — напоминание о кофеине не нужно
+const CAF_GUESS: [RegExp, number][] = [
+  [/эспрессо|espresso|ристретто|ristretto/i, 212],
+  [/энергет|energy|red ?bull|ред ?булл|monster|монстр|adrenaline|адреналин|\bburn\b|берн|flash ?up|флеш|флэш|драйв|drive me|tornado|торнадо|\blit\b|гоу ?гоу/i, 32],
+  [/кофе|coffee|американо|капучино|латте|флэт|флет|раф\b|мокко|cappuccino|latte|americano/i, 40],
+  [/кола|cola|пепси|pepsi/i, 10],
+  [/матча|matcha/i, 30],
+  [/зел[её]н\S* чай|green tea|улун/i, 12],
+  [/чай|\btea\b/i, 20],
+];
+const cafPer100 = (n: string) => (/без ?кофеин|декаф|decaf|травян|ройбуш|каркад|цикори/i.test(n || '') ? 0 : (CAF_GUESS.find(([re]) => re.test(n || '')) || [null, 0])[1]);
+const isCafSupp = (s: any) => s.d === '@caf' || /кофеин|caffeine/i.test(s.n || '');
+function cafFood(items: any[], w: number): boolean {
+  const mg = items.reduce((a: number, i: any) => a + (i.caf != null ? num(i.caf) : (num(i.g) * (i.cafPer != null ? num(i.cafPer) : cafPer100(i.n))) / 100), 0);
+  return mg >= Math.round((w * 3) / 10) * 10;
 }

@@ -1,6 +1,6 @@
 import { get, getCopy, put, keys } from '../store.js';
 import { $, $$, esc, openModal, closeModal, toast, hint, fab } from '../ui.js';
-import { today, addD, fmtD, num, f1, targets, settings, trendTxt, waterNorm, waterParts, waterOf } from '../calc.js';
+import { today, addD, fmtD, num, f1, targets, settings, trendTxt, waterNorm, waterParts, waterOf, cafOf } from '../calc.js';
 import { FOODS0, ACT } from '../lib.js';
 import { go } from '../main.js';
 import { sb } from '../store.js';
@@ -42,7 +42,7 @@ export function vFood(el) {
     <div class="macro"><div><b>${Math.round(tot.p)}</b>белок / ${t.pr} г</div><div><b>${Math.round(tot.f)}</b>жиры / ${t.fat} г</div><div><b>${Math.round(tot.c)}</b>углев. / ${t.carb} г</div><div><b>${Math.max(0, t.kcal - Math.round(tot.k))}</b>осталось</div></div></div>
   <div class="band">
     ${waterCard(f)}
-    <div class="card"><h3>Съедено</h3><ul class="list">${f.items.map((i, n) => `<li><div data-edit="${n}" role="button" tabindex="0" style="flex:1;cursor:pointer"><b>${esc(i.n)}</b>${i.ai ? ' <span class="small muted">· ИИ</span>' : ''} ${i.g ? `<span class="muted">${f1(i.g)} г</span>` : ''}<div class="small muted">${Math.round(num(i.k))} ккал · Б ${f1(num(i.p))} · Ж ${f1(num(i.f))} · У ${f1(num(i.c))}</div></div><button class="x" data-edit="${n}" aria-label="Изменить">✎</button><button class="x" data-del="${n}" aria-label="Удалить">✕</button></li>`).join('') || '<li class="muted">Пока пусто — нажми «+» внизу справа.</li>'}</ul></div>
+    <div class="card"><h3>Съедено</h3><ul class="list">${f.items.map((i, n) => `<li><div data-edit="${n}" role="button" tabindex="0" style="flex:1;cursor:pointer"><b>${esc(i.n)}</b>${i.ai ? ' <span class="small muted">· ИИ</span>' : ''} ${i.g ? `<span class="muted">${f1(i.g)} г</span>` : ''}<div class="small muted">${Math.round(num(i.k))} ккал · Б ${f1(num(i.p))} · Ж ${f1(num(i.f))} · У ${f1(num(i.c))}${cafOf(i) >= 1 ? ` · ☕ ${i.caf != null ? '' : '~'}${Math.round(cafOf(i))} мг кофеина` : ''}</div></div><button class="x" data-edit="${n}" aria-label="Изменить">✎</button><button class="x" data-del="${n}" aria-label="Удалить">✕</button></li>`).join('') || '<li class="muted">Пока пусто — нажми «+» внизу справа.</li>'}</ul></div>
     ${recentCard()}
   </div>`;
   $$('[data-d]', el).forEach((b) => (b.onclick = () => { day = addD(day, +b.dataset.d); vFood(el); }));
@@ -99,14 +99,15 @@ function recentCard() {
   for (const c of myFoods()) if (!seen.has(c.n)) seen.set(c.n, c);
   const list = [...seen.values()].slice(0, 14);
   if (!list.length) return '';
-  return `<div class="card"><h3>Недавние и мои продукты</h3><div class="chips">${list.map((i) => `<button class="sm" data-re="${esc(JSON.stringify({ n: i.n, per: i.per }))}">${esc(i.n)}</button>`).join('')}</div></div>`;
+  return `<div class="card"><h3>Недавние и мои продукты</h3><div class="chips">${list.map((i) => `<button class="sm" data-re="${esc(JSON.stringify({ n: i.n, per: i.per, ...(i.cafPer != null ? { cafPer: i.cafPer } : {}) }))}">${esc(i.n)}</button>`).join('')}</div></div>`;
 }
 
 const fromOff = (p) => {
   const n = p.nutriments || {};
   const kcal = n['energy-kcal_100g'] ?? (n['energy_100g'] ? n['energy_100g'] / 4.184 : null);
   const brands = Array.isArray(p.brands) ? p.brands.map((b) => String(b).replace(/^[a-z]{2}:/, '')).join(', ') : p.brands;
-  return { n: [p.product_name_ru || p.product_name, brands].filter(Boolean).join(' · ') || 'Без названия', per: [kcal, n.proteins_100g, n.fat_100g, n.carbohydrates_100g].map((v) => Math.round(num(v) * 10) / 10), code: p.code, ok: kcal != null };
+  const caf = n.caffeine_100g != null ? Math.round(num(n.caffeine_100g) * 1000 * 10) / 10 : null;
+  return { n: [p.product_name_ru || p.product_name, brands].filter(Boolean).join(' · ') || 'Без названия', per: [kcal, n.proteins_100g, n.fat_100g, n.carbohydrates_100g].map((v) => Math.round(num(v) * 10) / 10), code: p.code, ok: kcal != null, ...(caf != null && caf < 100 ? { cafPer: caf } : {}) };
 };
 
 // Сколько грамм съел. code — штрихкод, который надо запомнить за этим продуктом (после ручного выбора)
@@ -127,7 +128,7 @@ function gramsSheet(food, done, code = '') {
       const g = num($('#gg').value);
       if (!g) return toast('Укажи граммы');
       const m = g / 100;
-      addItem({ n: food.n, g, per: food.per, k: food.per[0] * m, p: food.per[1] * m, f: food.per[2] * m, c: food.per[3] * m });
+      addItem({ n: food.n, g, per: food.per, k: food.per[0] * m, p: food.per[1] * m, f: food.per[2] * m, c: food.per[3] * m, ...(food.cafPer != null ? { cafPer: food.cafPer } : {}) });
       const sv = $('#gsave');
       if (sv && sv.checked) rememberFood(food, code);
       closeModal();
@@ -293,7 +294,7 @@ function manualSheet(done, { name = '', code = '', why = '', photo = false } = {
       e.preventDefault();
       const n = F.n.value.trim();
       const v = vals(), g = num(F.g.value);
-      if (!n || !v[0]) return toast('Укажи название и калории');
+      if (!n || (!v[0] && !g)) return toast('Укажи название и калории');
       let per = null;
       if (mode === '100') {
         if (!g) return toast('Укажи, сколько грамм съел');
@@ -409,7 +410,7 @@ function showAi(items, done) {
       if (!$(`#ai${i}`).checked) return;
       const g = num($(`#ag${i}`).value); if (!g) return;
       const per = [it.kcal, it.p, it.f, it.c], m = g / 100;
-      addItem({ n: it.n, g, per, k: per[0] * m, p: per[1] * m, f: per[2] * m, c: per[3] * m, ai: 1 }); n++;
+      addItem({ n: it.n, g, per, k: per[0] * m, p: per[1] * m, f: per[2] * m, c: per[3] * m, ai: 1, ...(it.caf != null ? { cafPer: it.caf } : {}) }); n++;
     });
     if (!n) return toast('Ничего не выбрано');
     closeModal(); toast('Добавлено: ' + n); done();
@@ -430,6 +431,7 @@ function editItem(idx, done) {
     <p class="small muted" style="margin:12px 0 4px">${has100 ? 'КБЖУ на 100 г' : 'КБЖУ на всю порцию'}</p>
     <div class="grid2"><label>Калории, ккал<input name="k" inputmode="decimal" required value="${fmt(v[0])}"></label><label>Белки, г<input name="p" inputmode="decimal" value="${fmt(v[1])}"></label>
       <label>Жиры, г<input name="f" inputmode="decimal" value="${fmt(v[2])}"></label><label>Углеводы, г<input name="c" inputmode="decimal" value="${fmt(v[3])}"></label></div>
+    <label style="margin-top:8px">Кофеин за порцию, мг${hint('<p>Пусто — оценка по названию и граммам (кофе ~40 мг/100 мл, эспрессо ~210, энергетик ~32, чай ~20, кола ~10). Точное число есть на банке энергетика — впиши его.</p><p>Кофеин засчитывается во вкладке «БАДы».</p>')}<input name="caf" inputmode="decimal" placeholder="${Math.round(cafOf({ ...it, caf: undefined }))}" value="${it.caf != null ? fmt(it.caf) : ''}"></label>
     <p id="ep" class="small" style="min-height:1.5em"></p>
     <div class="row" style="margin-top:8px"><button class="pri" type="submit" style="flex:1">Сохранить</button><button type="button" id="edl">Удалить</button></div></form>`, () => {
     const F = $('#ef2');
@@ -442,9 +444,10 @@ function editItem(idx, done) {
     F.onsubmit = (e) => {
       e.preventDefault();
       const r = calc();
-      if (!F.n.value.trim() || !r.t[0] || (has100 && !r.g)) return toast('Проверь граммы и калории');
+      if (!F.n.value.trim() || (!r.t[0] && !r.g) || (has100 && !r.g)) return toast('Проверь граммы и калории');
       const y = getCopy('f-' + day, { items: [] });
       y.items[idx] = { ...y.items[idx], n: F.n.value.trim(), g: r.g || null, ...(r.per ? { per: r.per } : {}), k: r.t[0], p: r.t[1], f: r.t[2], c: r.t[3] };
+      if (F.caf.value.trim() === '') delete y.items[idx].caf; else y.items[idx].caf = num(F.caf.value);
       put('f-' + day, y); closeModal(); toast('Сохранено'); done();
     };
     $('#edl').onclick = () => { const y = getCopy('f-' + day, { items: [] }); y.items.splice(idx, 1); put('f-' + day, y); closeModal(); done(); };

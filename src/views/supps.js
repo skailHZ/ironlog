@@ -1,6 +1,6 @@
 import { get, getCopy, put, keys } from '../store.js';
 import { $, $$, esc, uid, openModal, closeModal, toast, hint, fab } from '../ui.js';
-import { today, addD, fmtD, settings, blocksFor, targets, num, suppOn, suppBack } from '../calc.js';
+import { today, addD, fmtD, settings, blocksFor, targets, num, suppOn, suppBack, cafDay, isCafSupp, CAF_MAX } from '../calc.js';
 import { SUPP0, WHEN, MEAL, SUPP_DAYS } from '../lib.js';
 import { scanSheet, askAi, photoB64 } from './food.js';
 
@@ -40,18 +40,29 @@ export function vSupps(el) {
   const t = targets();
   const eatenP = (get('f-' + day, { items: [] }).items || []).reduce((a, i) => a + num(i.p), 0);
   const lackP = t.pr - eatenP;
-  const show = (s) => (s.tr === 1 ? tr : s.tr === 2 ? !tr : s.tr === 3 ? tr || lackP >= 25 : true);
+  // Кофеин из напитков (энергетик, кофе) за этот день засчитывается добавке «Кофеин»
+  const cafFood = cafDay(day), cafLo = Math.round((w * 3) / 10) * 10;
+  const cafAuto = (s) => isCafSupp(s) && cafFood >= cafLo && !chk[s.id];
+  const isOn = (s) => !!chk[s.id] || cafAuto(s);
+  const show0 = (s) => (s.tr === 1 ? tr : s.tr === 2 ? !tr : s.tr === 3 ? tr || lackP >= 25 : true);
+  const show = show0;
   const slot = (s) => (!tr && (TRAIN.includes(s.w) || s.wr) ? s.wr || 'Вечер' : s.w);
   const todays = list.filter(show);
   const hidden = list.filter((s) => !show(s));
-  const done = todays.filter((s) => chk[s.id]).length;
-  const row = (s) => `<li><button class="chk${chk[s.id] ? ' on' : ''}" data-c="${esc(s.id)}" aria-pressed="${!!chk[s.id]}" aria-label="Принято: ${esc(s.n)}">✓</button>
+  const done = todays.filter(isOn).length;
+  const cafNote = (s) => {
+    if (!isCafSupp(s) || !cafFood) return '';
+    const tot = cafFood + (chk[s.id] ? cafLo : 0);
+    return `☕ из напитков ~${cafFood}${cafAuto(s) ? ' мг — засчитано' : ` из ${cafLo} мг`}${tot > CAF_MAX ? ` · <span style="color:#e5534b">за день ~${tot} мг, больше ${CAF_MAX}</span>` : ''}`;
+  };
+  const row = (s) => `<li><button class="chk${isOn(s) ? ' on' : ''}" data-c="${esc(s.id)}" aria-pressed="${isOn(s)}" aria-label="Принято: ${esc(s.n)}">✓</button>
     <div data-ed="${esc(s.id)}" role="button" tabindex="0" style="flex:1;cursor:pointer"><b>${esc(s.n)}</b>${s.d ? ` <span class="muted">${esc(dose(s))}</span>` : ''}
-      <div class="small muted">${[MEAL[s.m || 'any'], s.time ? '🔔 ' + s.time : '', s.tr === 3 && !tr ? `не хватает ~${Math.round(lackP)} г белка` : ''].filter(Boolean).join(' · ')}</div></div><button class="x" data-ed="${esc(s.id)}" aria-label="Изменить: ${esc(s.n)}">✎</button></li>`;
+      <div class="small muted">${[MEAL[s.m || 'any'], s.time ? '🔔 ' + s.time : '', s.tr === 3 && !tr ? `не хватает ~${Math.round(lackP)} г белка` : '', cafNote(s)].filter(Boolean).join(' · ')}</div></div><button class="x" data-ed="${esc(s.id)}" aria-label="Изменить: ${esc(s.n)}">✎</button></li>`;
   el.innerHTML = `<div class="hero"><div class="row sb"><button data-d="-1" aria-label="Предыдущий день">‹</button><span>${fmtD(day)} · ${tr ? 'тренировка' : 'отдых'}</span><button data-d="1" aria-label="Следующий день">›</button></div>
     <h1>БАДы: ${done} из ${todays.length}${hint('<p>Отмечай ✓, что принял. Нажми на добавку, чтобы изменить время, дозу, дни или напоминание.</p><p>Добавки «только тренировки» скрываются в дни отдыха. Протеин в день отдыха появляется, только если едой не добрана норма белка.</p><p>Список по умолчанию — добавки с хорошей доказательной базой. Это не назначение: при болезнях и лекарствах согласуй с врачом.</p>')}</h1></div><div class="band">
     ${WHEN.map((wh) => { const its = todays.filter((s) => slot(s) === wh); return its.length ? `<div class="card"><h3>${wh}</h3><ul class="list">${its.map(row).join('')}</ul></div>` : ''; }).join('')}
     ${hidden.length ? `<p class="small muted">Сегодня не нужно: ${hidden.map((s) => esc(s.n)).join(', ')}</p>` : ''}
+    ${cafFood && !todays.some(isCafSupp) ? `<p class="small muted">☕ Кофеин сегодня из напитков: ~${cafFood} мг${cafFood > CAF_MAX ? ` — <span style="color:#e5534b">больше ${CAF_MAX} мг за день</span>` : ''}</p>` : ''}
     ${off.length ? `<p class="small muted">Перерыв: ${off.map((s) => { const b = suppBack(s, day); return `<button class="lnk" data-ed="${esc(s.id)}">${esc(s.n)}${b ? ' — до ' + fmtD(b) : isPaused(s) ? ' — пауза' : ''}</button>`; }).join(', ')}</p>` : ''}
   </div>`;
   const re = () => vSupps(el);

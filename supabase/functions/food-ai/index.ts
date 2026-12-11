@@ -23,6 +23,7 @@ const cors = (req: Request) => {
 const PROMPT = `Ты нутрициолог. Оцени, что съел человек, по его описанию и/или фото. Для каждого отдельного продукта или блюда верни:
 n — название по-русски; g — сколько грамм съедено (если указано количество в штуках/кусках/ложках — переведи в граммы по типичному весу и напиши это в note);
 kcal, p, f, c — калории, белки, жиры, углеводы НА 100 г этого продукта в готовом виде (типичные значения для российской кухни, если не указано иное);
+caf — кофеин в мг НА 100 г (100 мл) для кофе, чая, энергетиков, колы и т. п.; для продуктов без кофеина — 0. Если марка энергетика известна — бери значение с её этикетки.
 note — коротко, какие допущения сделаны (вес куска, способ приготовления, жирность).
 Если вес неясен — бери типичную порцию и прямо скажи об этом в note. Не занижай порции. Масло, соусы и маринад указывай отдельной позицией, если они явно есть.
 Если на фото нет еды или описание не про еду — верни пустой список items и объясни в comment.`;
@@ -31,7 +32,7 @@ const SCHEMA = {
   type: 'OBJECT',
   properties: {
     items: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
-      n: { type: 'STRING' }, g: { type: 'NUMBER' }, kcal: { type: 'NUMBER' }, p: { type: 'NUMBER' }, f: { type: 'NUMBER' }, c: { type: 'NUMBER' }, note: { type: 'STRING' },
+      n: { type: 'STRING' }, g: { type: 'NUMBER' }, kcal: { type: 'NUMBER' }, p: { type: 'NUMBER' }, f: { type: 'NUMBER' }, c: { type: 'NUMBER' }, caf: { type: 'NUMBER' }, note: { type: 'STRING' },
     }, required: ['n', 'g', 'kcal', 'p', 'f', 'c'] } },
     comment: { type: 'STRING' },
   },
@@ -132,7 +133,7 @@ Deno.serve(async (req) => {
       return json({ plan, comment: str(out.comment, 400), model: res.model });
     }
     const items = (Array.isArray(out.items) ? out.items : []).slice(0, 20).map((i: any) => ({
-      n: String(i.n || 'Блюдо').slice(0, 80), g: clamp(i.g, 0, 3000), kcal: clamp(i.kcal, 0, 950), p: clamp(i.p, 0, 100), f: clamp(i.f, 0, 100), c: clamp(i.c, 0, 100), note: String(i.note || '').slice(0, 200),
+      n: String(i.n || 'Блюдо').slice(0, 80), g: clamp(i.g, 0, 3000), kcal: clamp(i.kcal, 0, 950), p: clamp(i.p, 0, 100), f: clamp(i.f, 0, 100), c: clamp(i.c, 0, 100), caf: i.caf == null ? null : clamp(i.caf, 0, 300), note: String(i.note || '').slice(0, 200),
     }));
     return json({ items, comment: String(out.comment || '').slice(0, 300), model: res.model });
   } catch (e) {
