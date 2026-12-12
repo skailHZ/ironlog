@@ -50,12 +50,13 @@ export function vToday(el, opts) {
 
 // Сколько подходов отмечено ✓ из положенных (по всем рукам)
 const openSt = {};
+// Сколько строк подходов сегодня: ручная правка (+/−) или план, но не меньше записанных
+const rowsOf = (item, k, log) => { const a = (log.ex || {})[k] || []; const m = (log.n || {})[k]; return m != null ? Math.max(m, a.length) : Math.max(setsFor(item, cur), a.length); };
 function progressOf(item, log) {
-  const n = setsFor(item, cur);
   let done = 0, total = 0;
   for (const side of sides(item.ex)) {
-    const a = (log.ex || {})[keyOf(item.ex, side)] || [];
-    total += Math.max(n, a.length);
+    const k = keyOf(item.ex, side), a = (log.ex || {})[k] || [];
+    total += rowsOf(item, k, log);
     done += a.filter((x) => x && x.ok).length;
   }
   return { done, total, full: total > 0 && done >= total };
@@ -65,7 +66,7 @@ function headTxt(item, log) {
   const range = item.mode === 'pct' ? '' : `${item.lo}–${item.hi}${e.unit === 'sec' ? ' с' : ''}`;
   const t = target(item, keyOf(item.ex, sides(item.ex)[0]), cur);
   const goal = t.w != null || t.r ? ` · цель ${t.w ? f1(t.w) + '×' : ''}${t.r || ''}` : '';
-  return { pr, sub: pr.full ? `Готово · ${pr.done} подх.` : `${setsFor(item, cur)} × ${range || t.r || ''}${goal} · сделано ${pr.done}/${pr.total}` };
+  return { pr, sub: pr.full ? `Готово · ${pr.done} подх.` : `${rowsOf(item, keyOf(item.ex, sides(item.ex)[0]), log)} × ${range || t.r || ''}${goal} · сделано ${pr.done}/${pr.total}` };
 }
 function card(item, log, no, open) {
   const e = ex(item.ex);
@@ -77,18 +78,19 @@ function card(item, log, no, open) {
     <div class="exhw"><button class="exh" data-tog aria-expanded="${open}"><span class="num">${pr.full ? '✓' : no}</span><span><b>${esc(e.n)}</b><small data-sub>${esc(sub)}</small></span><span class="chev">▾</span></button><button class="how" data-how="${esc(item.ex)}" aria-label="Как делать: ${esc(e.n)}" title="Как делать">?</button></div>
     <div class="prog"><i style="width:${pr.total ? Math.round((pr.done / pr.total) * 100) : 0}%"></i></div>
     <div class="exb"><div class="row sb" style="margin-top:8px;flex-wrap:nowrap;gap:6px"><span class="small muted">${item.orig ? `сегодня вместо «${esc(ex(item.orig).n)}»` : item.extra != null ? 'добавлено на сегодня' : item.alt ? `⇄ через неделю: ${esc(ex(item.alt).n)}` : ''}</span>
-      <span class="row" style="gap:4px;flex-wrap:nowrap"><button class="x" data-swap aria-label="Заменить упражнение" title="Заменить">⇄</button><button class="x" data-rmx aria-label="Убрать упражнение" title="Убрать">✕</button></span></div>`;
+      <span class="row" style="gap:4px;flex-wrap:nowrap"><button class="x" data-mv="-1" aria-label="Выше" title="Выше">↑</button><button class="x" data-mv="1" aria-label="Ниже" title="Ниже">↓</button><button class="x" data-swap aria-label="Заменить упражнение" title="Заменить">⇄</button><button class="x" data-rmx aria-label="Убрать упражнение" title="Убрать">✕</button></span></div>`;
   for (const side of sides(item.ex)) {
     const k = keyOf(item.ex, side);
     const t = target(item, k, cur);
     const prev = lastSets(k, cur);
     const mine = ((log.ex || {})[k] || []);
     h += `<div data-k="${esc(k)}">${side ? `<div class="side">${SIDE_N[side]} рука</div>` : ''}
-      <div class="chips"><span class="chip">${n} × ${item.mode === 'pct' ? (t.r || '') : range}</span>${item.ss ? `<span class="chip r">суперсет с «${esc(ex(item.ss).n)}»${item.ssLead ? ': сразу к нему, без отдыха' : ', потом отдых'}</span>` : `<span class="chip">отдых ${Math.round(e.rest / 60 * 2) / 2} мин</span>`}
+      <div class="chips"><span class="chip">${rowsOf(item, k, log)} × ${item.mode === 'pct' ? (t.r || '') : range}</span>${item.ss ? `<span class="chip r">суперсет с «${esc(ex(item.ss).n)}»${item.ssLead ? ': сразу к нему, без отдыха' : ', потом отдых'}</span>` : `<span class="chip">отдых ${Math.round(e.rest / 60 * 2) / 2} мин</span>`}
       ${t.w != null || t.r ? `<span class="chip r">цель: ${t.w ? f1(t.w) + ' кг × ' : ''}${t.r}${e.unit === 'sec' ? ' с' : ''}</span>` : ''}</div>
       <div class="small muted">${esc(t.why || '')}${prev ? ` · прошлый раз ${fmtD(prev.date)}: ${prev.sets.filter((s) => num(s.r)).map((s) => (num(s.w) ? f1(num(s.w)) + '×' : '') + num(s.r)).join(', ')}` : ''}</div>
       <div class="sets"><span class="h">#</span><span class="h">${e.unit === 'reps' ? 'доп. вес' : 'вес, кг'}</span><span class="h">${ru}</span><span class="h">RIR</span><span></span>`;
-    for (let i = 0; i < Math.max(n, mine.length); i++) {
+    const rows = rowsOf(item, k, log);
+    for (let i = 0; i < rows; i++) {
       const s = mine[i] || {};
       h += `<span class="muted">${i + 1}</span>
         <input inputmode="decimal" data-i="${i}" data-f="w" value="${esc(s.w ?? '')}" placeholder="${t.w ? f1(t.w) : '—'}" aria-label="Вес, подход ${i + 1}">
@@ -96,7 +98,7 @@ function card(item, log, no, open) {
         <input inputmode="numeric" data-i="${i}" data-f="rir" value="${esc(s.rir ?? '')}" placeholder="${item.mode === 'pct' ? '' : item.rir ?? 2}" aria-label="Запас повторов, подход ${i + 1}">
         <button class="done${s.ok ? ' on' : ''}" data-i="${i}" aria-label="Подход выполнен">✓</button>`;
     }
-    h += `</div><div class="row" style="margin-top:6px"><button class="sm" data-add>+ подход</button></div><div class="next" data-next>${nextTxt(item, k, mine)}</div></div>`;
+    h += `</div><div class="row" style="margin-top:6px"><button class="sm" data-add>+ подход</button><button class="sm" data-rmset${rows > 1 ? '' : ' disabled'} aria-label="Убрать последний подход">− подход</button></div><div class="next" data-next>${nextTxt(item, k, mine)}</div></div>`;
   }
   return h + '</div></div>';
 }
@@ -132,7 +134,48 @@ function dayBlocks(d) {
     return x;
   }) }));
   (l.add || []).forEach((x, n) => out[0].items.push({ ...x, extra: n }));
+  // порядок «только сегодня»: список упражнений блока по id
+  for (const bl of out) {
+    const ord = (l.ord || {})[bl.id];
+    if (!ord) continue;
+    const pos = (i) => { const p = ord.indexOf(i.ex); return p < 0 ? 1e3 : p; };
+    bl.items = bl.items.map((i, n) => [i, n]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  }
   return out;
+}
+// Сдвиг упражнения вверх/вниз. Первый раз за день спрашивает «сегодня или насовсем», дальше помнит выбор
+const ordScope = {};
+function moveEx(el, no, dir) {
+  const bl = dayBlocks(cur) || [];
+  let idx = no - 1, b = 0;
+  while (b < bl.length && idx >= bl[b].items.length) { idx -= bl[b].items.length; b++; }
+  const items = bl[b] && bl[b].items;
+  const j = idx + dir;
+  if (!items || j < 0 || j >= items.length) return;
+  const a = items[idx], c = items[j];
+  const run = (scope) => {
+    ordScope[cur] = scope;
+    if (scope === 'day') {
+      const ids = items.map((i) => i.ex);
+      [ids[idx], ids[j]] = [ids[j], ids[idx]];
+      const l = curLog(); l.ord = { ...(l.ord || {}), [bl[b].id]: ids }; save(l);
+    } else {
+      progEdit((p, odd) => {
+        const pb = p.blocks.find((x) => x.id === bl[b].id);
+        if (!pb) return;
+        const vis = (i) => (odd && i.alt ? i.alt : i.ex);
+        const ia = pb.items.findIndex((i) => vis(i) === (a.orig || a.ex)), ic = pb.items.findIndex((i) => vis(i) === (c.orig || c.ex));
+        if (ia < 0 || ic < 0) return toast('Добавленное на сегодня упражнение двигается только на сегодня');
+        [pb.items[ia], pb.items[ic]] = [pb.items[ic], pb.items[ia]];
+      });
+      const l = curLog(); if (l.ord) { delete l.ord[bl[b].id]; save(l); }
+    }
+    openSt[cur + '|' + a.ex] = true;
+    vToday(el, {});
+    setTimeout(() => { const c2 = document.querySelectorAll('.ex')[no - 1 + dir]; if (c2) c2.scrollIntoView({ block: 'center' }); }, 50);
+  };
+  if (ordScope[cur]) return run(ordScope[cur]);
+  scopeAsk('Порядок упражнений', () => run('day'), () => run('prog'));
 }
 // Правка активной программы насовсем (с учётом недели чередования)
 function progEdit(fn) {
@@ -212,6 +255,7 @@ function bind(el) {
   $$('[data-how]', el).forEach((b) => (b.onclick = () => exSheet(b.dataset.how)));
   const itemAt = (b) => { const c = b.closest('.ex'); return (dayBlocks(cur) || []).flatMap((x) => x.items)[+c.dataset.no - 1]; };
   $$('[data-swap]', el).forEach((b) => (b.onclick = () => swapEx(el, itemAt(b))));
+  $$('[data-mv]', el).forEach((b) => (b.onclick = () => moveEx(el, +b.closest('.ex').dataset.no, +b.dataset.mv)));
   $$('[data-rmx]', el).forEach((b) => (b.onclick = () => removeEx(el, itemAt(b))));
   const ax = $('[data-addx]', el);
   if (ax) ax.onclick = () => addEx(el);
@@ -269,8 +313,24 @@ function bind(el) {
     const a = (l.ex[k] = l.ex[k] || []);
     const item = itemOf(b.closest('[data-item]').dataset.item);
     openSt[cur + '|' + item.ex] = true;
-    while (a.length < setsFor(item, cur)) a.push({});
-    a.push({});
+    const rows = rowsOf(item, k, l);
+    l.n = { ...(l.n || {}), [k]: rows + 1 };
+    save(l);
+    vToday(el, {});
+  }));
+  $$('[data-rmset]', el).forEach((b) => (b.onclick = () => {
+    clearTimeout(tSave);
+    const box = b.closest('[data-k]'), k = box.dataset.k;
+    const l = pending || curLog(); pending = null;
+    const item = itemOf(b.closest('[data-item]').dataset.item);
+    const rows = rowsOf(item, k, l);
+    if (rows <= 1) return;
+    const a = (l.ex[k] = l.ex[k] || []);
+    const last = a[rows - 1];
+    if (last && (last.ok || num(last.r) || num(last.w)) && !window.confirm(`Убрать подход ${rows} вместе с записью?`)) return;
+    a.length = Math.min(a.length, rows - 1);
+    l.n = { ...(l.n || {}), [k]: rows - 1 };
+    openSt[cur + '|' + item.ex] = true;
     save(l);
     vToday(el, {});
   }));

@@ -6,7 +6,9 @@ import { BUILTIN, WAVE } from './lib.js';
 export const ds = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const pd = (s) => { const [a, b, c] = s.split('-').map(Number); return new Date(a, b - 1, c); };
 export const addD = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
-export const today = () => ds(new Date());
+// «Сегодня» до часа dayEnd ночи (по умолчанию 4:00) — ещё предыдущий день: ночная еда и БАДы до сна идут во вчера
+export const dayEnd = () => { const v = get('settings', {}).dayEnd; return v == null || v === '' ? 4 : Math.max(0, Math.min(6, Number(v) || 0)); };
+export const today = () => { const d = new Date(); d.setHours(d.getHours() - dayEnd()); return ds(d); };
 export const DOW = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 const MON = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 export const fmtD = (s) => { const d = pd(s); return `${DOW[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}`; };

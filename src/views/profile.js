@@ -15,6 +15,7 @@ export function vProfile(el) {
     <div class="grid2" style="margin-top:8px"><label>Рост, см<input name="h" inputmode="decimal" value="${p.h}"></label><label>Вес, кг<input name="w" inputmode="decimal" value="${p.w}"></label>
       <label>Дата рождения<input name="birth" type="date" value="${esc(p.birth || '')}" max="${today()}"></label><label>Пол<select name="sex">${opt([['m', 'мужской'], ['f', 'женский']], p.sex)}</select></label></div>
     <p class="small muted" style="margin:4px 0 0">${p.birth ? `Возраст: ${p.age}` : 'Укажи дату рождения — пока для расчёта берётся 25 лет.'}</p>
+    <label style="margin-top:8px">Новый день начинается в${hint('<p>До этого часа ночи приложение считает «сегодня» ещё вчерашним днём: еда, вода, БАДы и тренировка после полуночи попадают в день, когда ты ещё не спал.</p>')}<select name="dayEnd">${opt([0, 1, 2, 3, 4, 5, 6].map((h) => [h, h ? `${h}:00 ночи` : 'полночь']), p.dayEnd ?? 4)}</select></label>
     <label style="margin-top:8px">Образ жизни<select name="act">${opt([...ACT.map(([v, n]) => [v, n]), ...(ACT.some(([v]) => v === +p.act) ? [] : [[p.act, 'свой ×' + p.act]])], p.act)}</select></label>
     <div class="grid2" style="margin-top:8px"><label>Цель<select name="goal">${opt([['gain', 'Набор массы'], ['keep', 'Поддержание'], ['cut', 'Сушка']], p.goal)}</select></label>
       <label>Темп, % веса в неделю${hint('<p>Натуралу: набор 0,25–0,5% в неделю, сушка 0,5–1% — меньше жира при наборе и меньше потерь мышц на сушке.</p>')}<select name="rate">${opt([0.25, 0.35, 0.5, 0.75, 1].map((r) => [r, String(r).replace('.', ',') + '%']), p.rate)}</select></label></div>
@@ -39,7 +40,7 @@ export function vProfile(el) {
     if (!f.name) return;
     let v = f.value;
     if (LIM[f.name]) { v = num(v); if (v < LIM[f.name][0] || v > LIM[f.name][1]) { $('#pmsg', el).textContent = 'Проверь значение'; $('#pmsg', el).style.color = '#d33'; return; } }
-    else if (['act', 'rate'].includes(f.name)) v = num(v);
+    else if (['act', 'rate', 'dayEnd'].includes(f.name)) v = num(v);
     else if (f.name === 'birth' && v && (v > today() || v < '1920-01-01')) { $('#pmsg', el).textContent = 'Проверь дату рождения'; $('#pmsg', el).style.color = '#d33'; return; }
     put('settings', { ...getCopy('settings', {}), [f.name]: v });
     if (f.name === 'w') addBw(v);

@@ -26,7 +26,7 @@ export function vProgram(el) {
     <h1 style="margin-top:12px">${esc(p.name)}</h1>
     <p>${ARMS[s.arm]} · стиль: ${STYLES[s.style]}. ${p.sched === 'rotate' ? 'Тренировки идут по кругу по выбранным дням.' : 'Каждому дню недели — своя тренировка.'}</p></div>
   <div class="band">
-    ${needUpd(p) ? `<div class="card" style="border-color:var(--red)"><h3>Обновление программы</h3><p class="small muted" style="margin:6px 0 10px">Бицепс в день «Бочина»: сгибания с EZ-грифом стоя ⇄ сидя через неделю. Пресс в день «Верх»: подъём ног в висе ⇄ на скамье головой вниз (если ещё нет). Записи тренировок не меняются.</p><button class="pri" id="progUpd">Добавить в мою программу</button></div>` : ''}
+    ${needUpd(p) ? `<div class="card" style="border-color:var(--red)"><h3>Обновление программы</h3><p class="small muted" style="margin:6px 0 10px">Брусья и подтягивания переезжают из «Бочины» в «Верх» (вместо жима на наклонной — он остаётся в «Крюке»). В «Бочину» — трицепс из-за головы на блоке, в «Крюк» — тяга горизонтального блока. Бицепс EZ стоя ⇄ сидя, пресс в висе ⇄ на скамье (если ещё нет). Записи тренировок не меняются.</p><button class="pri" id="progUpd">Добавить в мою программу</button></div>` : ''}
     <div class="card"><h3>Дни тренировок</h3>
       <div class="days" style="margin-top:10px">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button data-day="${d}" class="${p.days.includes(d) ? 'on' : ''}" aria-pressed="${p.days.includes(d)}">${DOW[d]}</button>`).join('')}</div>
       <div class="grid2" style="margin-top:10px">
@@ -68,13 +68,14 @@ function needUpd(p) {
   if (!/^Армрестлинг \+ база · 3 дня/.test(p.name)) return false;
   const items = p.blocks.flatMap((b) => b.items);
   if (!p.upd2 && (!items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc' || i.ex === 'curlStand') || items.some((i) => i.ex === 'legRaise' && !i.alt))) return true;
-  return !p.upd3 && items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc');
+  if (!p.upd3 && items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc')) return true;
+  return !p.upd4;
 }
 function applyUpd(x) {
   const items = x.blocks.flatMap((b) => b.items);
   const lr = items.find((i) => i.ex === 'legRaise' && !i.alt);
-  if (lr) lr.alt = 'declSit';
-  if (!items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc')) {
+  if (lr && !x.upd2) lr.alt = 'declSit';
+  if (!x.upd2 && !items.some((i) => ['curlInc', 'curlStand', 'curlEzSeat'].includes(i.ex) || ['curlInc', 'curlStand', 'curlEzSeat'].includes(i.alt))) {
     const B = x.blocks.find((b) => b.items.some((i) => i.ex === 'boch')) || x.blocks[1];
     if (B) {
       const cur = { ex: 'curlInc', sets: 3, lo: 8, hi: 12, mode: 'rir', rir: 2, alt: 'curlStand' };
@@ -90,6 +91,23 @@ function applyUpd(x) {
     else if (i.alt === 'curlInc') i.alt = 'curlEzSeat';
   }
   x.upd3 = true;
+  // Брусья и подтягивания — из «Бочины» в «Верх» (после армрестлинг-части), вместо жима на наклонной; трицепс в «Бочину»; тяга блока в «Крюк»
+  if (!x.upd4) {
+    const [A, B, C] = [x.blocks.find((b) => b.id === 'A'), x.blocks.find((b) => b.id === 'B'), x.blocks.find((b) => b.id === 'C')];
+    if (A && B) {
+      const mv = B.items.filter((i) => i.ex === 'dips' || i.ex === 'pullup');
+      if (mv.length) {
+        B.items = B.items.filter((i) => !mv.includes(i));
+        A.items = A.items.filter((i) => i.ex !== 'incline' && !(i.ex === 'dips' || i.ex === 'pullup'));
+        const arm = ['otv', 'pron', 'luch', 'bp'];
+        let at = 0; A.items.forEach((i, n) => { if (arm.includes(i.ex)) at = n + 1; });
+        A.items.splice(at, 0, ...mv);
+      }
+    }
+    if (B && !B.items.some((i) => i.ex === 'triOH')) { const at = B.items.findIndex((i) => i.ex === 'backExt'); const t = { ex: 'triOH', sets: 3, lo: 10, hi: 15, mode: 'rir', rir: 2 }; if (at >= 0) B.items.splice(at, 0, t); else B.items.push(t); }
+    if (C && !C.items.some((i) => i.ex === 'cableRow')) { let at = 0; C.items.forEach((i, n) => { if (['hook', 'supin', 'cupCurl', 'hammer'].includes(i.ex)) at = n + 1; }); C.items.splice(at, 0, { ex: 'cableRow', sets: 3, lo: 8, hi: 12, mode: 'rir', rir: 2 }); }
+  }
+  x.upd4 = true;
 }
 
 function blockCard(b, bi) {

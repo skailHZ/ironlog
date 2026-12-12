@@ -431,6 +431,7 @@ function editItem(idx, done) {
     <p class="small muted" style="margin:12px 0 4px">${has100 ? 'КБЖУ на 100 г' : 'КБЖУ на всю порцию'}</p>
     <div class="grid2"><label>Калории, ккал<input name="k" inputmode="decimal" required value="${fmt(v[0])}"></label><label>Белки, г<input name="p" inputmode="decimal" value="${fmt(v[1])}"></label>
       <label>Жиры, г<input name="f" inputmode="decimal" value="${fmt(v[2])}"></label><label>Углеводы, г<input name="c" inputmode="decimal" value="${fmt(v[3])}"></label></div>
+    <label style="margin-top:8px">День<input name="day" type="date" value="${day}" max="${today()}"></label>
     <label style="margin-top:8px">Кофеин за порцию, мг${hint('<p>Пусто — оценка по названию и граммам (кофе ~40 мг/100 мл, эспрессо ~210, энергетик ~32, чай ~20, кола ~10). Точное число есть на банке энергетика — впиши его.</p><p>Кофеин засчитывается во вкладке «БАДы».</p>')}<input name="caf" inputmode="decimal" placeholder="${Math.round(cafOf({ ...it, caf: undefined }))}" value="${it.caf != null ? fmt(it.caf) : ''}"></label>
     <p id="ep" class="small" style="min-height:1.5em"></p>
     <div class="row" style="margin-top:8px"><button class="pri" type="submit" style="flex:1">Сохранить</button><button type="button" id="edl">Удалить</button></div></form>`, () => {
@@ -448,6 +449,12 @@ function editItem(idx, done) {
       const y = getCopy('f-' + day, { items: [] });
       y.items[idx] = { ...y.items[idx], n: F.n.value.trim(), g: r.g || null, ...(r.per ? { per: r.per } : {}), k: r.t[0], p: r.t[1], f: r.t[2], c: r.t[3] };
       if (F.caf.value.trim() === '') delete y.items[idx].caf; else y.items[idx].caf = num(F.caf.value);
+      const to = F.day.value;
+      if (to && to !== day && /^\d{4}-\d{2}-\d{2}$/.test(to)) {
+        const [moved] = y.items.splice(idx, 1);
+        const z = getCopy('f-' + to, { items: [] }); z.items = [...(z.items || []), moved];
+        put('f-' + day, y); put('f-' + to, z); closeModal(); toast('Перенесено: ' + fmtD(to)); return done();
+      }
       put('f-' + day, y); closeModal(); toast('Сохранено'); done();
     };
     $('#edl').onclick = () => { const y = getCopy('f-' + day, { items: [] }); y.items.splice(idx, 1); put('f-' + day, y); closeModal(); done(); };
