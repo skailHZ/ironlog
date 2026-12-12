@@ -16,6 +16,7 @@ export const MAP = {
   extensors: /extensor carpi|extensor digitorum|extensor digiti minimi|extensor indicis/i,
   fingers: /lumbrical|interossei|flexor digitorum|opponens|digiti minimi of hand/i,
   thumb: /pollicis/i, traps: /trapezius/i, core: /rectus abdominis|abdominal oblique/i, abs: /rectus abdominis/i, obliques: /abdominal oblique/i,
+  rotcuff: /infraspinatus|teres minor/i, calves: /gastrocnemius|soleus/i,
 };
 
 // Анимации: клип из glb, мышцы, кривая активности по времени (сек → 0..1), реквизит

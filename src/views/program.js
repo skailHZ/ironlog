@@ -26,7 +26,7 @@ export function vProgram(el) {
     <h1 style="margin-top:12px">${esc(p.name)}</h1>
     <p>${ARMS[s.arm]} · стиль: ${STYLES[s.style]}. ${p.sched === 'rotate' ? 'Тренировки идут по кругу по выбранным дням.' : 'Каждому дню недели — своя тренировка.'}</p></div>
   <div class="band">
-    ${needUpd(p) ? `<div class="card" style="border-color:var(--red)"><h3>Обновление программы</h3><p class="small muted" style="margin:6px 0 10px">Брусья и подтягивания переезжают из «Бочины» в «Верх» (вместо жима на наклонной — он остаётся в «Крюке»). В «Бочину» — трицепс из-за головы на блоке, в «Крюк» — тяга горизонтального блока. Бицепс EZ стоя ⇄ сидя, пресс в висе ⇄ на скамье (если ещё нет). Записи тренировок не меняются.</p><button class="pri" id="progUpd">Добавить в мою программу</button></div>` : ''}
+    ${needUpd(p) ? `<div class="card" style="border-color:var(--red)"><h3>Обновление программы</h3><p class="small muted" style="margin:6px 0 10px">«Крюк»: тяга блока одной рукой, жим ногами ⇄ присед через неделю, большой палец. «Верх»: большой палец 3×10–20, икры. «Бочина»: наружная ротация плеча. Если ещё нет — брусья и подтягивания переезжают в «Верх», трицепс из-за головы в «Бочину». Бицепс EZ стоя ⇄ сидя, пресс в висе ⇄ на скамье (если ещё нет). Записи тренировок не меняются.</p><button class="pri" id="progUpd">Добавить в мою программу</button></div>` : ''}
     <div class="card"><h3>Дни тренировок</h3>
       <div class="days" style="margin-top:10px">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button data-day="${d}" class="${p.days.includes(d) ? 'on' : ''}" aria-pressed="${p.days.includes(d)}">${DOW[d]}</button>`).join('')}</div>
       <div class="grid2" style="margin-top:10px">
@@ -69,7 +69,7 @@ function needUpd(p) {
   const items = p.blocks.flatMap((b) => b.items);
   if (!p.upd2 && (!items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc' || i.ex === 'curlStand') || items.some((i) => i.ex === 'legRaise' && !i.alt))) return true;
   if (!p.upd3 && items.some((i) => i.ex === 'curlInc' || i.alt === 'curlInc')) return true;
-  return !p.upd4;
+  return !p.upd4 || !p.upd5;
 }
 function applyUpd(x) {
   const items = x.blocks.flatMap((b) => b.items);
@@ -108,6 +108,27 @@ function applyUpd(x) {
     if (C && !C.items.some((i) => i.ex === 'cableRow')) { let at = 0; C.items.forEach((i, n) => { if (['hook', 'supin', 'cupCurl', 'hammer'].includes(i.ex)) at = n + 1; }); C.items.splice(at, 0, { ex: 'cableRow', sets: 3, lo: 8, hi: 12, mode: 'rir', rir: 2 }); }
   }
   x.upd4 = true;
+  // Ноги (жим ⇄ присед) и тяга одной рукой в «Крюк», большой палец 2 раза в неделю, икры в «Верх», наружная ротация в «Бочину»
+  if (!x.upd5) {
+    const [A, B, C] = [x.blocks.find((b) => b.id === 'A'), x.blocks.find((b) => b.id === 'B'), x.blocks.find((b) => b.id === 'C')];
+    const has = (b, id) => b.items.some((i) => i.ex === id || i.alt === id);
+    const mk = (ex, sets, lo, hi, o = {}) => ({ ex, sets, lo, hi, mode: 'rir', rir: 2, ...o });
+    if (A) {
+      const t = A.items.find((i) => i.ex === 'thumb');
+      if (t) Object.assign(t, { sets: 3, lo: 10, hi: 20 });
+      else { const at = A.items.findIndex((i) => i.ex === 'fingG'); A.items.splice(at >= 0 ? at + 1 : A.items.length, 0, mk('thumb', 3, 10, 20)); }
+      if (!has(A, 'calf')) A.items.push(mk('calf', 3, 10, 15));
+    }
+    if (B && !has(B, 'erot')) { const at = B.items.findIndex((i) => i.ex === 'irot'); B.items.splice(at >= 0 ? at + 1 : B.items.length, 0, mk('erot', 2, 12, 15)); }
+    if (C) {
+      const r = C.items.find((i) => i.ex === 'cableRow');
+      if (r) r.ex = 'cableRow1';
+      else if (!has(C, 'cableRow1')) { let at = 0; C.items.forEach((i, n) => { if (['hook', 'supin'].includes(i.ex)) at = n + 1; }); C.items.splice(at, 0, mk('cableRow1', 3, 8, 12)); }
+      if (!has(C, 'legpress') && !has(C, 'squat')) { const at = C.items.findIndex((i) => i.ex === 'cableRow1'); C.items.splice(at + 1, 0, mk('legpress', 3, 8, 12, { alt: 'squat' })); }
+      if (!has(C, 'thumb')) { const at = C.items.findIndex((i) => i.ex === 'fext'); C.items.splice(at >= 0 ? at + 1 : C.items.length, 0, mk('thumb', 3, 10, 20)); }
+    }
+  }
+  x.upd5 = true;
 }
 
 function blockCard(b, bi) {
